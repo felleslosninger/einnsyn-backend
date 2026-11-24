@@ -78,8 +78,15 @@ public class ApiKeyService extends BaseService<ApiKey, ApiKeyDTO> {
       apiKey.setSecretKey(secretKey);
       apiKey.setSecret(HashUtils.sha256Hex(secretKey));
       log.trace("apiKey secret hash generated");
+
+      if (dto.getAccess() != null) {
+        apiKey.setAccess(dto.getAccess());
+        log.trace("apiKey.setAccess({})", apiKey.getAccess());
+      }
     } else if (dto.getHighVolume() != null) {
       throw new BadRequestException("highVolume can only be set on creation");
+    } else if (dto.getAccess() != null) {
+      throw new BadRequestException("access can only be set on creation");
     }
 
     if (dto.getName() != null) {
@@ -127,6 +134,8 @@ public class ApiKeyService extends BaseService<ApiKey, ApiKeyDTO> {
     if (object.getExpiresAt() != null) {
       dto.setExpiresAt(TimeConverter.instantToTimestamp(object.getExpiresAt()));
     }
+
+    dto.setAccess(object.getAccess());
 
     return dto;
   }

@@ -9,6 +9,7 @@ import no.einnsyn.backend.authentication.EInnsynPrincipal;
 import no.einnsyn.backend.authentication.EInnsynPrincipalBruker;
 import no.einnsyn.backend.authentication.EInnsynPrincipalEnhet;
 import no.einnsyn.backend.entities.apikey.ApiKeyService;
+import no.einnsyn.backend.entities.apikey.models.ApiKeyDTO;
 import no.einnsyn.backend.entities.enhet.EnhetService;
 import no.einnsyn.backend.entities.enhet.models.Enhet;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -64,6 +65,19 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
 
       // Unverified Enhets hold no usable keys, whatever ACTING-AS asks for below
       requireVerified(enhet);
+
+      // Public keys act as an unauthenticated caller, whatever the key is bound to
+      var actsAsUnauthenticated =
+          ApiKeyDTO.AccessEnum.fromValue(apiKey.getAccess()) == ApiKeyDTO.AccessEnum.PUBLIC;
+      if (actsAsUnauthenticated) {
+        if (actingAsId != null) {
+          throw new AuthenticationException("Public API keys can not use ACTING-AS") {};
+        }
+        var principal = new EInnsynPrincipal("ApiKey", apiKey.getId(), null, null, false);
+        var authResult = new EInnsynAuthentication(principal, null, List.of());
+        authResult.setAuthenticated(true);
+        return authResult;
+      }
 
       // The key's own admin status, before any ACTING-AS reassignment below.
       var keyIsAdmin = enhet != null && enhet.getParent() == null;

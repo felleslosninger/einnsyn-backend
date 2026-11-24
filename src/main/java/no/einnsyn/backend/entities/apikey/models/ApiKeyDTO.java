@@ -3,6 +3,7 @@
 
 package no.einnsyn.backend.entities.apikey.models;
 
+import com.google.gson.annotations.SerializedName;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Size;
@@ -19,6 +20,7 @@ import no.einnsyn.backend.validation.isodatetime.IsoDateTime;
 import no.einnsyn.backend.validation.nossn.NoSSN;
 import no.einnsyn.backend.validation.validationgroups.Insert;
 import no.einnsyn.backend.validation.validationgroups.Update;
+import no.einnsyn.backend.validation.validenum.ValidEnum;
 
 /** An API key used to authenticate requests to the eInnsyn API. */
 @Getter
@@ -65,8 +67,48 @@ public class ApiKeyDTO extends BaseDTO {
   protected String expiresAt;
 
   /**
+   * What requests using this key are allowed to do. `write` (the default) gives the access of the
+   * Enhet or Bruker the key is associated with. `public` gives the same access as a request without
+   * authentication. Can only be set when the key is created.
+   */
+  @ValidEnum(enumClass = AccessEnum.class)
+  protected String access;
+
+  /**
    * Create a key with a higher rate limit. Only admins can set this, and only when the key is
    * created.
    */
   protected Boolean highVolume;
+
+  public enum AccessEnum {
+    @SerializedName("write")
+    WRITE("write"),
+    @SerializedName("public")
+    PUBLIC("public");
+
+    private final String value;
+
+    AccessEnum(String value) {
+      this.value = value;
+    }
+
+    @Override
+    public String toString() {
+      return value;
+    }
+
+    public String toJson() {
+      return value;
+    }
+
+    public static AccessEnum fromValue(String value) {
+      value = value.trim().toLowerCase();
+      for (AccessEnum val : AccessEnum.values()) {
+        if (val.value.toLowerCase().equals(value)) {
+          return val;
+        }
+      }
+      throw new IllegalArgumentException("Unknown value: " + value);
+    }
+  }
 }
