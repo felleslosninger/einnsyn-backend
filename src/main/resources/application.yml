@@ -154,8 +154,6 @@ spring:
     converters.preferred-json-mapper: gson
   mvc:
     log-resolved-exception: false
-    pathmatch:
-      matching-strategy: ANT_PATH_MATCHER
   flyway:
     enabled: true
     locations: classpath:db/migration
