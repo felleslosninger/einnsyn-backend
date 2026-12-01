@@ -66,11 +66,10 @@ public class AuthenticationConfiguration {
   @Order(2)
   public SecurityFilterChain jwtAuthentication(HttpSecurity http) throws Exception {
 
-    http.securityMatcher(
-            (HttpServletRequest request) ->
-                Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
-                    .map(h -> h.toUpperCase().startsWith("BEARER "))
-                    .orElse(false))
+    http.securityMatcher((HttpServletRequest request) ->
+            Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
+                .map(h -> h.toUpperCase().startsWith("BEARER "))
+                .orElse(false))
         .csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

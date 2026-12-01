@@ -307,18 +307,17 @@ public abstract class BaseService<O extends Base, D extends BaseDTO> {
     if (identifier == null) {
       return false;
     }
-    return accessibleFilterAspect.withoutFilters(
-        () -> {
-          // Same lock as the slug generator, so concurrent writes of a value see each other
-          getRepository().acquireAdvisoryLock(identifier);
-          var existing = getProxy().find(identifier);
-          if (existing == null || existing.getId().equals(object.getId())) {
-            return false;
-          }
-          // Compare IDs, since entities loaded earlier in the transaction can hold stale fields
-          var inField = findInField == null ? null : findInField.apply(identifier);
-          return inField == null || !inField.getId().equals(existing.getId());
-        });
+    return accessibleFilterAspect.withoutFilters(() -> {
+      // Same lock as the slug generator, so concurrent writes of a value see each other
+      getRepository().acquireAdvisoryLock(identifier);
+      var existing = getProxy().find(identifier);
+      if (existing == null || existing.getId().equals(object.getId())) {
+        return false;
+      }
+      // Compare IDs, since entities loaded earlier in the transaction can hold stale fields
+      var inField = findInField == null ? null : findInField.apply(identifier);
+      return inField == null || !inField.getId().equals(existing.getId());
+    });
   }
 
   /**

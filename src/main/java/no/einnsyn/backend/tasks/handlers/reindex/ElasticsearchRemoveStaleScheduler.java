@@ -115,21 +115,19 @@ public class ElasticsearchRemoveStaleScheduler {
       var ids = List.copyOf(routingById.keySet());
       found += ids.size();
       var future =
-          parallelRunner.run(
-              () -> {
-                var removeList = repository.findNonExistingIds(ids.toArray(new String[0]));
-                removed.addAndGet(removeList.size());
-                deleteDocumentList(removeList, routingById, elasticsearchIndex, entityName);
-              });
+          parallelRunner.run(() -> {
+            var removeList = repository.findNonExistingIds(ids.toArray(new String[0]));
+            removed.addAndGet(removeList.size());
+            deleteDocumentList(removeList, routingById, elasticsearchIndex, entityName);
+          });
 
       futures.add(future);
-      future.whenComplete(
-          (_, exception) -> {
-            futures.remove(future);
-            if (exception != null) {
-              log.error("Failed to remove documents from Elasticsearch: {}", ids, exception);
-            }
-          });
+      future.whenComplete((_, exception) -> {
+        futures.remove(future);
+        if (exception != null) {
+          log.error("Failed to remove documents from Elasticsearch: {}", ids, exception);
+        }
+      });
     }
 
     try {
@@ -180,21 +178,19 @@ public class ElasticsearchRemoveStaleScheduler {
       var ids = List.copyOf(routingById.keySet());
       found += ids.size();
       var future =
-          parallelRunner.run(
-              () -> {
-                removed.addAndGet(ids.size());
-                deleteDocumentList(ids, routingById, elasticsearchIndex, "MissingType");
-              });
+          parallelRunner.run(() -> {
+            removed.addAndGet(ids.size());
+            deleteDocumentList(ids, routingById, elasticsearchIndex, "MissingType");
+          });
 
       futures.add(future);
-      future.whenComplete(
-          (_, exception) -> {
-            futures.remove(future);
-            if (exception != null) {
-              log.error(
-                  "Failed to clean up documents without type in Elasticsearch: {}", ids, exception);
-            }
-          });
+      future.whenComplete((_, exception) -> {
+        futures.remove(future);
+        if (exception != null) {
+          log.error(
+              "Failed to clean up documents without type in Elasticsearch: {}", ids, exception);
+        }
+      });
     }
 
     try {

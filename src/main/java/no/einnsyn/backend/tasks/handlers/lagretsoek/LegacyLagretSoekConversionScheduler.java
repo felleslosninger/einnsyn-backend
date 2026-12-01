@@ -75,17 +75,16 @@ public class LegacyLagretSoekConversionScheduler {
     try {
       var future = parallelRunner.run(() -> convertSingleRecord(id));
       futures.add(future);
-      future.whenComplete(
-          (_, exception) -> {
-            futures.remove(future);
-            if (exception != null) {
-              log.error(
-                  "Failed to index document {} in Elasticsearch: {}",
-                  id,
-                  exception.getMessage(),
-                  exception);
-            }
-          });
+      future.whenComplete((_, exception) -> {
+        futures.remove(future);
+        if (exception != null) {
+          log.error(
+              "Failed to index document {} in Elasticsearch: {}",
+              id,
+              exception.getMessage(),
+              exception);
+        }
+      });
     } catch (Exception e) {
       log.error("Failed to convert LagretSoek {}", id, e);
     }

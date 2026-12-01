@@ -37,12 +37,11 @@ class ElasticsearchIteratorTest {
         Arrays.stream(ids)
             .map(id -> Hit.<Void>of(h -> h.index("index").id(id).sort(List.of(FieldValue.of(id)))))
             .toList();
-    return SearchResponse.of(
-        r ->
-            r.took(1)
-                .timedOut(false)
-                .shards(s -> s.total(1).successful(1).failed(0))
-                .hits(h -> h.hits(hits)));
+    return SearchResponse.of(r ->
+        r.took(1)
+            .timedOut(false)
+            .shards(s -> s.total(1).successful(1).failed(0))
+            .hits(h -> h.hits(hits)));
   }
 
   /** A failed fetch of the following batch must not discard the batch the caller is handed. */

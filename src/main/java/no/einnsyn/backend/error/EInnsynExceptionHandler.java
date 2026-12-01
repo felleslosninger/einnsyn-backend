@@ -322,12 +322,11 @@ public class EInnsynExceptionHandler extends ResponseEntityExceptionHandler {
 
     var fieldErrors =
         ex.getFieldErrors().stream()
-            .map(
-                e ->
-                    new FieldError(
-                        e.getField(),
-                        e.getRejectedValue() == null ? null : e.getRejectedValue().toString(),
-                        e.getDefaultMessage()))
+            .map(e ->
+                new FieldError(
+                    e.getField(),
+                    e.getRejectedValue() == null ? null : e.getRejectedValue().toString(),
+                    e.getDefaultMessage()))
             .toList();
 
     var httpStatus = HttpStatus.BAD_REQUEST;

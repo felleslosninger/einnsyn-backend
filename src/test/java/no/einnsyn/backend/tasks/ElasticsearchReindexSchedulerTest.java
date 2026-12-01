@@ -789,11 +789,10 @@ class ElasticsearchReindexSchedulerTest extends EinnsynLegacyElasticTestBase {
     try {
       esClient.index(
           i -> i.index(elasticsearchIndex).id(withoutTypeId).document(Map.of("id", withoutTypeId)));
-      esClient.index(
-          i ->
-              i.index(elasticsearchIndex)
-                  .id(withTypeId)
-                  .document(Map.of("id", withTypeId, "type", List.of("CustomType"))));
+      esClient.index(i ->
+          i.index(elasticsearchIndex)
+              .id(withTypeId)
+              .document(Map.of("id", withTypeId, "type", List.of("CustomType"))));
       esClient.indices().refresh(r -> r.index(elasticsearchIndex));
 
       assertTrue(esDocumentExists(elasticsearchIndex, withoutTypeId));

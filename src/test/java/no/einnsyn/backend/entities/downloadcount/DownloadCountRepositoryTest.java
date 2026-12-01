@@ -96,12 +96,11 @@ class DownloadCountRepositoryTest extends EinnsynControllerTestBase {
 
     try (var executor = Executors.newSingleThreadExecutor()) {
       var early =
-          executor.submit(
-              () -> {
-                downloadCountTestService.recordDownloadInPinnedTransaction(
-                    dokumentobjektId, earlyTransactionStarted, lateDownloadRecorded);
-                return null;
-              });
+          executor.submit(() -> {
+            downloadCountTestService.recordDownloadInPinnedTransaction(
+                dokumentobjektId, earlyTransactionStarted, lateDownloadRecorded);
+            return null;
+          });
 
       assertTrue(
           earlyTransactionStarted.await(AWAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS),

@@ -44,12 +44,8 @@ class ElasticsearchIndexCreatorTest extends EinnsynTestBase {
     var settings = ElasticsearchIndexCreator.readSettings();
     esClient
         .indices()
-        .create(
-            c ->
-                c.index(indexName)
-                    .settings(settings)
-                    .mappings(mappings)
-                    .aliases(aliasName, a -> a));
+        .create(c ->
+            c.index(indexName).settings(settings).mappings(mappings).aliases(aliasName, a -> a));
   }
 
   /** The current mappings, with the "count" field replaced by the given property or removed. */

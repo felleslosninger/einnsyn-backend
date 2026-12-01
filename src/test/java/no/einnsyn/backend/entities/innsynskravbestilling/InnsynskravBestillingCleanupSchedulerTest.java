@@ -83,15 +83,14 @@ class InnsynskravBestillingCleanupSchedulerTest extends EinnsynLegacyElasticTest
 
     // Run cleanup in a separate thread without request context, like a scheduled task
     var thread =
-        new Thread(
-            () -> {
-              // Clear contexts to simulate scheduled task environment
-              RequestContextHolder.resetRequestAttributes();
-              SecurityContextHolder.clearContext();
+        new Thread(() -> {
+          // Clear contexts to simulate scheduled task environment
+          RequestContextHolder.resetRequestAttributes();
+          SecurityContextHolder.clearContext();
 
-              // Run the scheduler method
-              innsynskravScheduler.deleteOldInnsynskravBestilling();
-            });
+          // Run the scheduler method
+          innsynskravScheduler.deleteOldInnsynskravBestilling();
+        });
     thread.start();
     thread.join(5000);
     awaitSideEffects();

@@ -657,18 +657,16 @@ class AnsattportenAuthenticationTest extends EinnsynControllerTestBase {
                 resource,
                 "authorized_parties",
                 orgnummers.stream()
-                    .map(
-                        orgnummer ->
-                            Map.of(
-                                "orgno",
-                                Map.of(
-                                    "authority", "iso6523-actorid-upis", "ID", "0192:" + orgnummer),
-                                "resource",
-                                "einnsyn-api",
-                                "name",
-                                "ANSTENDIG UNØYAKTIG TIGER AS",
-                                "unit_type",
-                                "AS"))
+                    .map(orgnummer ->
+                        Map.of(
+                            "orgno",
+                            Map.of("authority", "iso6523-actorid-upis", "ID", "0192:" + orgnummer),
+                            "resource",
+                            "einnsyn-api",
+                            "name",
+                            "ANSTENDIG UNØYAKTIG TIGER AS",
+                            "unit_type",
+                            "AS"))
                     .toList())));
 
     var signedJWT =
