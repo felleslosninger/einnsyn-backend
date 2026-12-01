@@ -150,15 +150,14 @@ class InnsynskravBestillingSchedulerTest extends EinnsynLegacyElasticTestBase {
 
     // Still no email, but one more call to the integrasjonspunkt client
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, atLeast(2))
-                    .sendInnsynskrav(
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, atLeast(2))
+                .sendInnsynskrav(
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
     verify(javaMailSender, times(0)).send(any(MimeMessage.class));
 
     // The innsynskrav should be sent
@@ -169,15 +168,14 @@ class InnsynskravBestillingSchedulerTest extends EinnsynLegacyElasticTestBase {
     innsynskravTestService.triggerScheduler();
     Awaitility.await()
         .pollDelay(100, TimeUnit.MILLISECONDS)
-        .untilAsserted(
-            () ->
-                verify(ipSender, atLeast(2))
-                    .sendInnsynskrav(
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, atLeast(2))
+                .sendInnsynskrav(
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
 
     // Delete InnsynskravBestilling
     var innsynskravResponse4 =
@@ -260,15 +258,14 @@ class InnsynskravBestillingSchedulerTest extends EinnsynLegacyElasticTestBase {
     Awaitility.await()
         .untilAsserted(() -> verify(javaMailSender, times(1)).send(any(MimeMessage.class)));
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, atLeast(3))
-                    .sendInnsynskrav(
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, atLeast(3))
+                .sendInnsynskrav(
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
 
     // Verify that the InnsynskravBestilling was sent
     innsynskravTestService.assertSent(innsynskravBestillingDTO.getId());
@@ -406,15 +403,14 @@ class InnsynskravBestillingSchedulerTest extends EinnsynLegacyElasticTestBase {
 
     // The two remaining innsynskrav belong to the same enhet, so they are sent in one request.
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(1))
-                    .sendInnsynskrav(
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, times(1))
+                .sendInnsynskrav(
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
 
     Mockito.reset(ipSender);
 
@@ -539,25 +535,23 @@ class InnsynskravBestillingSchedulerTest extends EinnsynLegacyElasticTestBase {
     innsynskravTestService.triggerScheduler();
     Awaitility.await()
         .pollDelay(100, TimeUnit.MILLISECONDS)
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(1))
-                    .sendInnsynskrav(
-                        any(String.class),
-                        eq(journalenhet.getOrgnummer()),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, times(1))
+                .sendInnsynskrav(
+                    any(String.class),
+                    eq(journalenhet.getOrgnummer()),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(2))
-                    .sendInnsynskrav(
-                        any(String.class),
-                        eq(journalenhet2.getOrgnummer()),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, times(2))
+                .sendInnsynskrav(
+                    any(String.class),
+                    eq(journalenhet2.getOrgnummer()),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
 
     // No more emails should be sent
     verify(javaMailSender, times(0)).send(any(MimeMessage.class));

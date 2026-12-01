@@ -44,20 +44,19 @@ public class ParallelRunner {
 
     Thread.ofVirtual()
         .name(threadName)
-        .start(
-            () -> {
-              // Set the context snapshot for the current thread
-              try (var scope = contextSnapshot.setThreadLocals()) {
-                runnable.run();
-                future.complete(null);
-              } catch (Exception e) {
-                log.error("Error in parallelRunner: {}", e.getMessage(), e);
-                future.completeExceptionally(e);
-              } finally {
-                semaphore.release();
-                globalQueuedTaskCount.decrementAndGet();
-              }
-            });
+        .start(() -> {
+          // Set the context snapshot for the current thread
+          try (var scope = contextSnapshot.setThreadLocals()) {
+            runnable.run();
+            future.complete(null);
+          } catch (Exception e) {
+            log.error("Error in parallelRunner: {}", e.getMessage(), e);
+            future.completeExceptionally(e);
+          } finally {
+            semaphore.release();
+            globalQueuedTaskCount.decrementAndGet();
+          }
+        });
 
     return future;
   }

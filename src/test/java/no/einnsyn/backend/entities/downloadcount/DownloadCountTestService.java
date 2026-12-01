@@ -38,11 +38,10 @@ public class DownloadCountTestService {
    */
   @Transactional
   public void deleteAll() throws IOException {
-    esClient.deleteByQuery(
-        d ->
-            d.index(elasticsearchIndex)
-                .query(q -> q.term(t -> t.field("type").value("DownloadCount")))
-                .refresh(true));
+    esClient.deleteByQuery(d ->
+        d.index(elasticsearchIndex)
+            .query(q -> q.term(t -> t.field("type").value("DownloadCount")))
+            .refresh(true));
     downloadCountRepository.deleteAll();
   }
 

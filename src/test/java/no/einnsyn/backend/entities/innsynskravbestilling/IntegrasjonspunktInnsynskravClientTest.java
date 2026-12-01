@@ -70,12 +70,11 @@ class IntegrasjonspunktInnsynskravClientTest {
     server
         .expect(requestTo(UPLOAD_URL))
         .andExpect(method(HttpMethod.POST))
-        .andExpect(
-            request -> {
-              var mockRequest = (MockClientHttpRequest) request;
-              requestHeadersHolder.set(request.getHeaders());
-              requestBodyHolder.set(mockRequest.getBodyAsBytes());
-            })
+        .andExpect(request -> {
+          var mockRequest = (MockClientHttpRequest) request;
+          requestHeadersHolder.set(request.getHeaders());
+          requestBodyHolder.set(mockRequest.getBodyAsBytes());
+        })
         .andRespond(withSuccess());
 
     var orderXml = "<order>test</order>";

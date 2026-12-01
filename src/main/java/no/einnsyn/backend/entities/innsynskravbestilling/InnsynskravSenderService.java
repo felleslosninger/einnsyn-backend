@@ -99,14 +99,13 @@ public class InnsynskravSenderService {
         innsynskravBestilling.getInnsynskrav().stream()
             .filter(ik -> ik.getJournalpost() != null)
             .collect(
-                Collectors.groupingBy(
-                    ik -> {
-                      var jp = ik.getJournalpost();
-                      if (jp.getAvhendetTil() != null) {
-                        return jp.getAvhendetTil();
-                      }
-                      return jp.getJournalenhet();
-                    }));
+                Collectors.groupingBy(ik -> {
+                  var jp = ik.getJournalpost();
+                  if (jp.getAvhendetTil() != null) {
+                    return jp.getAvhendetTil();
+                  }
+                  return jp.getJournalenhet();
+                }));
 
     // Split sending into each enhet
     for (var entry : innsynskravMap.entrySet()) {
@@ -354,12 +353,10 @@ public class InnsynskravSenderService {
     return innsynskravList.stream()
         .filter(innsynskrav -> innsynskrav.getJournalpost() != null)
         .sorted(
-            Comparator.comparing(
-                    (Innsynskrav innsynskrav) ->
-                        innsynskrav.getJournalpost().getSaksmappe().getSaksaar())
-                .thenComparing(
-                    innsynskrav ->
-                        innsynskrav.getJournalpost().getSaksmappe().getSakssekvensnummer())
+            Comparator.comparing((Innsynskrav innsynskrav) ->
+                    innsynskrav.getJournalpost().getSaksmappe().getSaksaar())
+                .thenComparing(innsynskrav ->
+                    innsynskrav.getJournalpost().getSaksmappe().getSakssekvensnummer())
                 .thenComparing(innsynskrav -> innsynskrav.getJournalpost().getJournalpostnummer()))
         .toList();
   }

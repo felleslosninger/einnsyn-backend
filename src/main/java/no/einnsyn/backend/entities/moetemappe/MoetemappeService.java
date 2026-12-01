@@ -247,10 +247,8 @@ public class MoetemappeService extends MappeService<Moetemappe, MoetemappeDTO> {
         if (children != null) {
           moetemappeES.setChild(
               children.stream()
-                  .map(
-                      md ->
-                          (RegistreringES)
-                              moetedokumentService.toLegacyES(md, new MoetedokumentES()))
+                  .map(md ->
+                      (RegistreringES) moetedokumentService.toLegacyES(md, new MoetedokumentES()))
                   .toList());
         } else {
           moetemappeES.setChild(List.of());

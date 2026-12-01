@@ -66,10 +66,9 @@ final class FoedselsnummerTestData {
         .map(Fodselsnummer::toString)
         .sorted()
         .findFirst()
-        .orElseThrow(
-            () ->
-                new IllegalStateException(
-                    "Could not generate foedselsnummer for date=" + date + ", gender=" + kjonn));
+        .orElseThrow(() ->
+            new IllegalStateException(
+                "Could not generate foedselsnummer for date=" + date + ", gender=" + kjonn));
   }
 
   private static String getDNumberFor(LocalDate date, KJONN kjonn) {
@@ -78,10 +77,9 @@ final class FoedselsnummerTestData {
         .map(Fodselsnummer::toString)
         .sorted()
         .findFirst()
-        .orElseThrow(
-            () ->
-                new IllegalStateException(
-                    "Could not generate D-number for date=" + date + ", gender=" + kjonn));
+        .orElseThrow(() ->
+            new IllegalStateException(
+                "Could not generate D-number for date=" + date + ", gender=" + kjonn));
   }
 
   private static String withSpaceAfterDate(String foedselsnummer) {

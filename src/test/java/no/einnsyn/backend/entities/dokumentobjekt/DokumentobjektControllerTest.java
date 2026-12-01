@@ -386,16 +386,15 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
         var executor = Executors.newFixedThreadPool(threads)) {
       for (var i = 0; i < threads; i++) {
         futures.add(
-            executor.submit(
-                () -> {
-                  // Release all threads at once, so they contend for the same hourly bucket.
-                  startLatch.await();
-                  for (var j = 0; j < downloadsPerThread; j++) {
-                    var response = get("/dokumentobjekt/" + dokumentobjektId + "/download");
-                    assertEquals(HttpStatus.OK, response.getStatusCode());
-                  }
-                  return null;
-                }));
+            executor.submit(() -> {
+              // Release all threads at once, so they contend for the same hourly bucket.
+              startLatch.await();
+              for (var j = 0; j < downloadsPerThread; j++) {
+                var response = get("/dokumentobjekt/" + dokumentobjektId + "/download");
+                assertEquals(HttpStatus.OK, response.getStatusCode());
+              }
+              return null;
+            }));
       }
       startLatch.countDown();
       for (var future : futures) {
@@ -851,13 +850,12 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
   void updateShouldNotOverwriteLinkStatusFromConcurrentCheck() {
     // The entity is loaded before the link check commits, and saved after it
     new TransactionTemplate(transactionManager)
-        .executeWithoutResult(
-            _ -> {
-              var dokumentobjekt = getDokumentobjekt();
-              dokumentobjektRepository.setLinkFailed(
-                  dokumentobjektDTO.getId(), SOURCE_URL, Instant.now());
-              dokumentobjekt.setDokumentFormat("application/pdf");
-            });
+        .executeWithoutResult(_ -> {
+          var dokumentobjekt = getDokumentobjekt();
+          dokumentobjektRepository.setLinkFailed(
+              dokumentobjektDTO.getId(), SOURCE_URL, Instant.now());
+          dokumentobjekt.setDokumentFormat("application/pdf");
+        });
 
     var dokumentobjekt = getDokumentobjekt();
     assertEquals("application/pdf", dokumentobjekt.getDokumentFormat());
@@ -1231,16 +1229,15 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
     try (var silentProxy = new ServerSocket(0)) {
       List<Socket> sockets = Collections.synchronizedList(new ArrayList<>());
       Thread.ofVirtual()
-          .start(
-              () -> {
-                while (!silentProxy.isClosed()) {
-                  try {
-                    sockets.add(silentProxy.accept());
-                  } catch (IOException _) {
-                    // The server socket was closed
-                  }
-                }
-              });
+          .start(() -> {
+            while (!silentProxy.isClosed()) {
+              try {
+                sockets.add(silentProxy.accept());
+              } catch (IOException _) {
+                // The server socket was closed
+              }
+            }
+          });
       setDownloadProxy("localhost", silentProxy.getLocalPort());
       ReflectionTestUtils.setField(target, "linkCheckReadTimeout", Duration.ofMillis(200));
 
@@ -1482,38 +1479,37 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
     List<String> sourceRanges = Collections.synchronizedList(new ArrayList<>());
     List<String> sourceConnections = Collections.synchronizedList(new ArrayList<>());
     Thread.ofVirtual()
-        .start(
-            () -> {
-              while (!serverSocket.isClosed()) {
-                try (var socket = serverSocket.accept()) {
-                  var request = readRequest(socket);
-                  requests.add(request);
-                  var isConnect = request != null && request.startsWith("CONNECT ");
-                  if (isConnect && tunnelSslContext != null) {
-                    respond(socket, "HTTP/1.1 200 Connection established");
-                    try (var tlsSocket =
-                        (SSLSocket)
-                            tunnelSslContext
-                                .getSocketFactory()
-                                .createSocket(socket, null, socket.getPort(), false)) {
-                      tlsSocket.setUseClientMode(false);
-                      var lines = readRequestLines(tlsSocket);
-                      var range = header(lines, "Range");
-                      sourceRanges.add(range);
-                      sourceConnections.add(header(lines, "Connection"));
-                      respond(tlsSocket, sourceStatusForRange.apply(range));
-                    }
-                  } else {
-                    var statusLine = isConnect ? connectStatusLine : httpStatusLine;
-                    if (statusLine != null) {
-                      respond(socket, statusLine);
-                    }
-                  }
-                } catch (IOException _) {
-                  // The server socket was closed
+        .start(() -> {
+          while (!serverSocket.isClosed()) {
+            try (var socket = serverSocket.accept()) {
+              var request = readRequest(socket);
+              requests.add(request);
+              var isConnect = request != null && request.startsWith("CONNECT ");
+              if (isConnect && tunnelSslContext != null) {
+                respond(socket, "HTTP/1.1 200 Connection established");
+                try (var tlsSocket =
+                    (SSLSocket)
+                        tunnelSslContext
+                            .getSocketFactory()
+                            .createSocket(socket, null, socket.getPort(), false)) {
+                  tlsSocket.setUseClientMode(false);
+                  var lines = readRequestLines(tlsSocket);
+                  var range = header(lines, "Range");
+                  sourceRanges.add(range);
+                  sourceConnections.add(header(lines, "Connection"));
+                  respond(tlsSocket, sourceStatusForRange.apply(range));
+                }
+              } else {
+                var statusLine = isConnect ? connectStatusLine : httpStatusLine;
+                if (statusLine != null) {
+                  respond(socket, statusLine);
                 }
               }
-            });
+            } catch (IOException _) {
+              // The server socket was closed
+            }
+          }
+        });
 
     setDownloadProxy("localhost", serverSocket.getLocalPort());
     return new StartedTunnelProxy(

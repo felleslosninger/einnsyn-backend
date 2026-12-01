@@ -359,10 +359,9 @@ class LagretSakSubscriptionTest extends EinnsynLegacyElasticTestBase {
     taskTestService.notifyLagretSak();
 
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              verify(javaMailSender, times(1)).send(any(MimeMessage.class));
-            });
+        .untilAsserted(() -> {
+          verify(javaMailSender, times(1)).send(any(MimeMessage.class));
+        });
 
     // Add a Moetesak to the Moetemappe
     response = post("/moetemappe/" + moetemappeDTO.getId() + "/moetesak", getMoetesakJSON());

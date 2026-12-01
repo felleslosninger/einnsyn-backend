@@ -162,10 +162,9 @@ public class VedtakService extends ArkivBaseService<Vedtak, VedtakDTO> {
     if (vedtaksdokumentList != null) {
       dto.setVedtaksdokument(
           vedtaksdokumentList.stream()
-              .map(
-                  vedtaksdokument ->
-                      dokumentbeskrivelseService.maybeExpand(
-                          vedtaksdokument, "vedtaksdokument", paths, currentPath))
+              .map(vedtaksdokument ->
+                  dokumentbeskrivelseService.maybeExpand(
+                      vedtaksdokument, "vedtaksdokument", paths, currentPath))
               .toList());
     }
 

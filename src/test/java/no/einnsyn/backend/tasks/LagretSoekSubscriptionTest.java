@@ -284,11 +284,10 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
 
     // Wait until journalpost is accessible (after 2 seconds)
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              var response2 = getAnon("/journalpost/" + journalpostDTO.getId());
-              assertEquals(HttpStatus.OK, response2.getStatusCode());
-            });
+        .untilAsserted(() -> {
+          var response2 = getAnon("/journalpost/" + journalpostDTO.getId());
+          assertEquals(HttpStatus.OK, response2.getStatusCode());
+        });
 
     // No emails should have been sent
     verify(javaMailSender, never()).send(any(MimeMessage.class));
@@ -300,11 +299,10 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
 
     // An email should have been sent
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              taskTestService.notifyLagretSoek();
-              verify(javaMailSender, times(1)).send(any(MimeMessage.class));
-            });
+        .untilAsserted(() -> {
+          taskTestService.notifyLagretSoek();
+          verify(javaMailSender, times(1)).send(any(MimeMessage.class));
+        });
 
     // Delete lagret sak
     response = delete("/lagretSoek/" + lagretSoekDTO.getId(), accessToken);
@@ -409,11 +407,10 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
 
     // Wait until the journalposts are accessible, and let the reindexer match them
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              var journalpostResponse = getAnon("/journalpost/" + journalpostDTO.getId());
-              assertEquals(HttpStatus.OK, journalpostResponse.getStatusCode());
-            });
+        .untilAsserted(() -> {
+          var journalpostResponse = getAnon("/journalpost/" + journalpostDTO.getId());
+          assertEquals(HttpStatus.OK, journalpostResponse.getStatusCode());
+        });
     taskTestService.updateOutdatedDocuments();
 
     // Every LagretSoek has counted every journalpost, and cached the first ten
@@ -560,11 +557,10 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
       var futures = new ArrayList<Future<?>>();
       for (var i = 0; i < 2; i++) {
         futures.add(
-            executor.submit(
-                () -> {
-                  indexers.add(Thread.currentThread());
-                  journalpostService.index(journalpostId, startTime);
-                }));
+            executor.submit(() -> {
+              indexers.add(Thread.currentThread());
+              journalpostService.index(journalpostId, startTime);
+            }));
       }
       for (var future : futures) {
         future.get(30, TimeUnit.SECONDS);

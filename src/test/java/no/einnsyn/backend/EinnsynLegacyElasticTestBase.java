@@ -99,10 +99,9 @@ public class EinnsynLegacyElasticTestBase extends EinnsynControllerTestBase {
     for (var builder : builders) {
       builder
           .operations()
-          .forEach(
-              operation -> {
-                map.put(operation.index().id(), (BaseES) operation.index().document());
-              });
+          .forEach(operation -> {
+            map.put(operation.index().id(), (BaseES) operation.index().document());
+          });
     }
 
     assertEquals(total, map.size());

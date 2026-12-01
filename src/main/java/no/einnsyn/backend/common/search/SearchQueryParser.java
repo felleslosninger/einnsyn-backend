@@ -108,9 +108,8 @@ public final class SearchQueryParser {
    * @return a simple query string query
    */
   private static Query buildFallbackQuery(String queryString, List<String> baseFields) {
-    return SimpleQueryStringQuery.of(
-            s ->
-                s.query(queryString).fields(baseFields).defaultOperator(Operator.And).lenient(true))
+    return SimpleQueryStringQuery.of(s ->
+            s.query(queryString).fields(baseFields).defaultOperator(Operator.And).lenient(true))
         ._toQuery();
   }
 }

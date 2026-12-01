@@ -116,32 +116,30 @@ public class QueryTransformer {
     // analyzeWildcard, while keeping '-' and '/' as plain characters — both appear in
     // matrikkelId searches like "0301-10/99" and would otherwise be misread as NOT/regex
     // operators.
-    return SimpleQueryStringQuery.of(
-            s ->
-                s.query(word)
-                    .fields(fields)
-                    .analyzeWildcard(true)
-                    .boost(boost)
-                    .lenient(true)
-                    .flags(
-                        List.of(
-                            SimpleQueryStringFlag.Prefix,
-                            SimpleQueryStringFlag.Escape,
-                            SimpleQueryStringFlag.Fuzzy,
-                            SimpleQueryStringFlag.Near,
-                            SimpleQueryStringFlag.Slop)))
+    return SimpleQueryStringQuery.of(s ->
+            s.query(word)
+                .fields(fields)
+                .analyzeWildcard(true)
+                .boost(boost)
+                .lenient(true)
+                .flags(
+                    List.of(
+                        SimpleQueryStringFlag.Prefix,
+                        SimpleQueryStringFlag.Escape,
+                        SimpleQueryStringFlag.Fuzzy,
+                        SimpleQueryStringFlag.Near,
+                        SimpleQueryStringFlag.Slop)))
         ._toQuery();
   }
 
   private List<String> buildFieldsWithSuffix(List<String> baseFields, String suffix) {
     return baseFields.stream()
-        .map(
-            field -> {
-              var parts = field.split("\\^");
-              var fieldName = parts[0];
-              var boostPart = parts.length > 1 ? "^" + parts[1] : "";
-              return fieldName + "." + suffix + boostPart;
-            })
+        .map(field -> {
+          var parts = field.split("\\^");
+          var fieldName = parts[0];
+          var boostPart = parts.length > 1 ? "^" + parts[1] : "";
+          return fieldName + "." + suffix + boostPart;
+        })
         .toList();
   }
 }

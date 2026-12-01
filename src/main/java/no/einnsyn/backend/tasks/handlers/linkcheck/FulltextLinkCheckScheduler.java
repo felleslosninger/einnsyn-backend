@@ -109,13 +109,12 @@ public class FulltextLinkCheckScheduler {
         break;
       }
       futures.add(
-          parallelRunner.run(
-              () -> {
-                // ParallelRunner may wait for a free slot after the check above, so check again
-                if (!applicationShutdownListenerService.isShuttingDown()) {
-                  dokumentobjektService.checkLink(id);
-                }
-              }));
+          parallelRunner.run(() -> {
+            // ParallelRunner may wait for a free slot after the check above, so check again
+            if (!applicationShutdownListenerService.isShuttingDown()) {
+              dokumentobjektService.checkLink(id);
+            }
+          }));
       // After waiting for a free slot, the lost time isn't made up, so the rate is never exceeded
       nextStart = Math.max(nextStart, System.nanoTime()) + nanosPerCheck;
     }
