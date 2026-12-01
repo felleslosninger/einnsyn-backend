@@ -151,7 +151,13 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
     response = patch("/apiKey/" + publicDTO.getId(), updateJSON);
     assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
 
-    assertEquals(HttpStatus.OK, delete("/apiKey/" + publicDTO.getId()).getStatusCode());
+    // What deleting the Enhet outside this API leaves behind
+    var apiKey = apiKeyRepository.findById(publicDTO.getId()).orElseThrow();
+    apiKey.setEnhet(null);
+    apiKeyRepository.saveAndFlush(apiKey);
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/me", publicKey).getStatusCode());
+
+    assertEquals(HttpStatus.OK, deleteAdmin("/apiKey/" + publicDTO.getId()).getStatusCode());
     assertEquals(HttpStatus.OK, delete("/arkiv/" + arkivId).getStatusCode());
   }
 

@@ -63,6 +63,11 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
       var enhet = apiKey.getEnhet();
       var bruker = apiKey.getBruker();
 
+      // A key can outlive its Enhet, since api_key.enhet__id is ON DELETE SET NULL
+      if (enhet == null && bruker == null) {
+        throw new AuthenticationException("API key is not associated with an Enhet or Bruker") {};
+      }
+
       // Unverified Enhets hold no usable keys, whatever ACTING-AS asks for below
       requireVerified(enhet);
 
@@ -117,16 +122,11 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
       }
 
       // If the API key is associated with a Bruker, use the Bruker's ID
-      else if (bruker != null) {
+      else {
         principal =
             new EInnsynPrincipalBruker(
                 "ApiKey", apiKey.getId(), bruker.getId(), bruker.getEmail(), false);
         authorities = authenticationService.getAuthoritiesFromBruker(List.of(bruker), "Write");
-      }
-
-      // This request is not associated with any Enhet or Bruker.
-      else {
-        throw new AuthenticationException("API key is not associated with an Enhet or Bruker") {};
       }
 
       var authResult = new EInnsynAuthentication(principal, null, authorities);
