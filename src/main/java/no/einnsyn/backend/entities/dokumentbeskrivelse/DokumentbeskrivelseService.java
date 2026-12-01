@@ -204,10 +204,8 @@ public class DokumentbeskrivelseService
       if (dokumentobjekt != null) {
         var dokumentobjektES =
             dokumentobjekt.stream()
-                .map(
-                    d ->
-                        (DokumentobjektES)
-                            dokumentobjektService.toLegacyES(d, new DokumentobjektES()))
+                .map(d ->
+                    (DokumentobjektES) dokumentobjektService.toLegacyES(d, new DokumentobjektES()))
                 .toList();
         dokumentbeskrivelseES.setDokumentobjekt(dokumentobjektES);
       }

@@ -235,20 +235,17 @@ public class StatisticsService {
     childrenFilterQueryBuilder.filter(f -> f.term(verifiedTermQuery));
 
     var histogramAgg =
-        Aggregation.of(
-            a ->
-                a.dateHistogram(
-                    h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1)));
+        Aggregation.of(a ->
+            a.dateHistogram(
+                h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1)));
 
-    return Aggregation.of(
-        a ->
-            a.children(c -> c.type("innsynskrav"))
-                .aggregations(
-                    "filtered",
-                    Aggregation.of(
-                        f ->
-                            f.filter(q -> q.bool(childrenFilterQueryBuilder.build()))
-                                .aggregations("buckets", histogramAgg))));
+    return Aggregation.of(a ->
+        a.children(c -> c.type("innsynskrav"))
+            .aggregations(
+                "filtered",
+                Aggregation.of(f ->
+                    f.filter(q -> q.bool(childrenFilterQueryBuilder.build()))
+                        .aggregations("buckets", histogramAgg))));
   }
 
   /**
@@ -268,22 +265,19 @@ public class StatisticsService {
     // "count" field comes from DownloadCountES.count in the download child documents
     var sumAgg = Aggregation.of(a -> a.sum(s -> s.field("count")));
     var histogramAgg =
-        Aggregation.of(
-            a ->
-                a.dateHistogram(
-                        h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1))
-                    .aggregations("countSum", sumAgg));
+        Aggregation.of(a ->
+            a.dateHistogram(
+                    h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1))
+                .aggregations("countSum", sumAgg));
 
-    return Aggregation.of(
-        a ->
-            a.children(c -> c.type("download"))
-                .aggregations(
-                    "filtered",
-                    Aggregation.of(
-                        f ->
-                            f.filter(q -> q.bool(childrenFilterQueryBuilder.build()))
-                                .aggregations("countSum", sumAgg)
-                                .aggregations("buckets", histogramAgg))));
+    return Aggregation.of(a ->
+        a.children(c -> c.type("download"))
+            .aggregations(
+                "filtered",
+                Aggregation.of(f ->
+                    f.filter(q -> q.bool(childrenFilterQueryBuilder.build()))
+                        .aggregations("countSum", sumAgg)
+                        .aggregations("buckets", histogramAgg))));
   }
 
   /**
@@ -303,15 +297,12 @@ public class StatisticsService {
     filterQueryBuilder.filter(f -> f.range(aggregationDateRangeQuery));
 
     var histogramAgg =
-        Aggregation.of(
-            a ->
-                a.dateHistogram(
-                    h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1)));
+        Aggregation.of(a ->
+            a.dateHistogram(
+                h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1)));
 
-    return Aggregation.of(
-        f ->
-            f.filter(q -> q.bool(filterQueryBuilder.build()))
-                .aggregations("buckets", histogramAgg));
+    return Aggregation.of(f ->
+        f.filter(q -> q.bool(filterQueryBuilder.build())).aggregations("buckets", histogramAgg));
   }
 
   /**
@@ -335,15 +326,12 @@ public class StatisticsService {
     filterQueryBuilder.filter(f -> f.term(fulltextTermQuery));
 
     var histogramAgg =
-        Aggregation.of(
-            a ->
-                a.dateHistogram(
-                    h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1)));
+        Aggregation.of(a ->
+            a.dateHistogram(
+                h -> h.field("created").calendarInterval(calendarInterval).minDocCount(1)));
 
-    return Aggregation.of(
-        f ->
-            f.filter(q -> q.bool(filterQueryBuilder.build()))
-                .aggregations("buckets", histogramAgg));
+    return Aggregation.of(f ->
+        f.filter(q -> q.bool(filterQueryBuilder.build())).aggregations("buckets", histogramAgg));
   }
 
   /**
@@ -428,18 +416,16 @@ public class StatisticsService {
       return null;
     }
 
-    return RangeQuery.of(
-        r ->
-            r.date(
-                d -> {
-                  if (aggregateFrom != null) {
-                    d.field("created").gte(aggregateFrom.toString());
-                  }
-                  if (aggregateTo != null) {
-                    d.field("created").lte(aggregateTo.toString());
-                  }
-                  return d;
-                }));
+    return RangeQuery.of(r ->
+        r.date(d -> {
+          if (aggregateFrom != null) {
+            d.field("created").gte(aggregateFrom.toString());
+          }
+          if (aggregateTo != null) {
+            d.field("created").lte(aggregateTo.toString());
+          }
+          return d;
+        }));
   }
 
   /**

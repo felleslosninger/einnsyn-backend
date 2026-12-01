@@ -418,10 +418,9 @@ public class JournalpostService extends RegistreringService<Journalpost, Journal
       if (korrespondansepart != null) {
         var korrespondansepartES =
             korrespondansepart.stream()
-                .map(
-                    k ->
-                        (KorrespondansepartES)
-                            korrespondansepartService.toLegacyES(k, new KorrespondansepartES()))
+                .map(k ->
+                    (KorrespondansepartES)
+                        korrespondansepartService.toLegacyES(k, new KorrespondansepartES()))
                 .toList();
         journalpostES.setKorrespondansepart(korrespondansepartES);
       } else {
@@ -435,11 +434,10 @@ public class JournalpostService extends RegistreringService<Journalpost, Journal
       if (dokumentbeskrivelseList != null) {
         var dokumentbeskrivelseES =
             dokumentbeskrivelseList.stream()
-                .map(
-                    dokumentbeskrivelse ->
-                        (DokumentbeskrivelseES)
-                            dokumentbeskrivelseService.toLegacyES(
-                                dokumentbeskrivelse, new DokumentbeskrivelseES()))
+                .map(dokumentbeskrivelse ->
+                    (DokumentbeskrivelseES)
+                        dokumentbeskrivelseService.toLegacyES(
+                            dokumentbeskrivelse, new DokumentbeskrivelseES()))
                 .toList();
         journalpostES.setDokumentbeskrivelse(dokumentbeskrivelseES);
         for (var dokument : dokumentbeskrivelseES) {

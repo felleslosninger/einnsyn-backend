@@ -386,16 +386,15 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
         var executor = Executors.newFixedThreadPool(threads)) {
       for (var i = 0; i < threads; i++) {
         futures.add(
-            executor.submit(
-                () -> {
-                  // Release all threads at once, so they contend for the same hourly bucket.
-                  startLatch.await();
-                  for (var j = 0; j < downloadsPerThread; j++) {
-                    var response = get("/dokumentobjekt/" + dokumentobjektId + "/download");
-                    assertEquals(HttpStatus.OK, response.getStatusCode());
-                  }
-                  return null;
-                }));
+            executor.submit(() -> {
+              // Release all threads at once, so they contend for the same hourly bucket.
+              startLatch.await();
+              for (var j = 0; j < downloadsPerThread; j++) {
+                var response = get("/dokumentobjekt/" + dokumentobjektId + "/download");
+                assertEquals(HttpStatus.OK, response.getStatusCode());
+              }
+              return null;
+            }));
       }
       startLatch.countDown();
       for (var future : futures) {
@@ -851,13 +850,12 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
   void updateShouldNotOverwriteLinkStatusFromConcurrentCheck() {
     // The entity is loaded before the link check commits, and saved after it
     new TransactionTemplate(transactionManager)
-        .executeWithoutResult(
-            _ -> {
-              var dokumentobjekt = getDokumentobjekt();
-              dokumentobjektRepository.setLinkFailed(
-                  dokumentobjektDTO.getId(), SOURCE_URL, Instant.now());
-              dokumentobjekt.setDokumentFormat("application/pdf");
-            });
+        .executeWithoutResult(_ -> {
+          var dokumentobjekt = getDokumentobjekt();
+          dokumentobjektRepository.setLinkFailed(
+              dokumentobjektDTO.getId(), SOURCE_URL, Instant.now());
+          dokumentobjekt.setDokumentFormat("application/pdf");
+        });
 
     var dokumentobjekt = getDokumentobjekt();
     assertEquals("application/pdf", dokumentobjekt.getDokumentFormat());
@@ -924,6 +922,22 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
   }
 
   @Test
+  void linkCheckSchedulerShouldDoNothingWhenRateIsZero() throws Exception {
+    useHttpsSource();
+    var target = AopTestUtils.getTargetObject(fulltextLinkCheckScheduler);
+    var originalRate = ReflectionTestUtils.getField(target, "rate");
+    ReflectionTestUtils.setField(target, "rate", 0.0);
+    try (var proxy = startTunnelProxy("HTTP/1.1 503 Service Unavailable")) {
+      fulltextLinkCheckScheduler.checkLinks();
+      assertEquals(0, proxy.requests().size());
+    } finally {
+      ReflectionTestUtils.setField(target, "rate", originalRate);
+    }
+
+    assertNull(getDokumentobjekt().getLinkCheckedAt());
+  }
+
+  @Test
   void linkCheckSchedulerShouldStopWhenShuttingDown() throws Exception {
     assertLinkCheckSkippedOnShutdown(true);
   }
@@ -970,12 +984,8 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
     dokumentobjektRepository.setLinkOk(okDTO.getId(), HTTPS_SOURCE_URL, okCheckedAt);
     dokumentobjektRepository.setLinkFailed(dokumentobjektDTO.getId(), SOURCE_URL, failedCheckedAt);
 
-    var target = AopTestUtils.getTargetObject(fulltextLinkCheckScheduler);
-    ReflectionTestUtils.setField(target, "batchSize", 1);
     try (var _ = startTunnelProxy("HTTP/1.1 503 Service Unavailable")) {
-      fulltextLinkCheckScheduler.checkLinks();
-    } finally {
-      ReflectionTestUtils.setField(target, "batchSize", 1000);
+      checkLinksWithBatchSize(1);
     }
 
     var ok = dokumentobjektRepository.findById(okDTO.getId()).orElseThrow();
@@ -995,12 +1005,8 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
     var checkedAt = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
     dokumentobjektRepository.setLinkOk(dokumentobjektDTO.getId(), SOURCE_URL, checkedAt);
 
-    var target = AopTestUtils.getTargetObject(fulltextLinkCheckScheduler);
-    ReflectionTestUtils.setField(target, "batchSize", 1);
     try (var _ = startTunnelProxy("HTTP/1.1 503 Service Unavailable")) {
-      fulltextLinkCheckScheduler.checkLinks();
-    } finally {
-      ReflectionTestUtils.setField(target, "batchSize", 1000);
+      checkLinksWithBatchSize(1);
     }
 
     var unchecked = dokumentobjektRepository.findById(uncheckedDTO.getId()).orElseThrow();
@@ -1223,16 +1229,15 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
     try (var silentProxy = new ServerSocket(0)) {
       List<Socket> sockets = Collections.synchronizedList(new ArrayList<>());
       Thread.ofVirtual()
-          .start(
-              () -> {
-                while (!silentProxy.isClosed()) {
-                  try {
-                    sockets.add(silentProxy.accept());
-                  } catch (IOException _) {
-                    // The server socket was closed
-                  }
-                }
-              });
+          .start(() -> {
+            while (!silentProxy.isClosed()) {
+              try {
+                sockets.add(silentProxy.accept());
+              } catch (IOException _) {
+                // The server socket was closed
+              }
+            }
+          });
       setDownloadProxy("localhost", silentProxy.getLocalPort());
       ReflectionTestUtils.setField(target, "linkCheckReadTimeout", Duration.ofMillis(200));
 
@@ -1250,6 +1255,97 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
     // The reference URL timed out too, so the failure is on our side
     assertNull(getDokumentobjekt().getLinkFailedSince());
     assertFalse(dokumentobjektService.isProxyWorking());
+  }
+
+  @Test
+  void linkCheckSchedulerShouldStartChecksAtTheConfiguredRate() throws Exception {
+    // checkLink stores when it started in linkCheckedAt, so the gaps between the starts are
+    // measured
+    // without the time it takes to set up and close the proxy
+    var ids = new ArrayList<>(List.of(dokumentobjektDTO.getId()));
+    for (var i = 0; i < 3; i++) {
+      var response =
+          post(
+              "/dokumentbeskrivelse/" + dokumentbeskrivelseDTO.getId() + "/dokumentobjekt",
+              getDokumentobjektJSON());
+      assertEquals(HttpStatus.CREATED, response.getStatusCode());
+      ids.add(gson.fromJson(response.getBody(), DokumentobjektDTO.class).getId());
+    }
+
+    useHttpsSource();
+    var target = AopTestUtils.getTargetObject(fulltextLinkCheckScheduler);
+    var originalRate = ReflectionTestUtils.getField(target, "rate");
+    ReflectionTestUtils.setField(target, "rate", 10.0);
+    try (var proxy = startHttpsSourceProxy("HTTP/1.1 404 Not Found")) {
+      fulltextLinkCheckScheduler.checkLinks();
+      assertEquals(4, proxy.requests().size());
+    } finally {
+      ReflectionTestUtils.setField(target, "rate", originalRate);
+    }
+
+    // Ten a second is one every 100 ms. Without the rate, the checks start within a few ms.
+    var startTimes =
+        ids.stream()
+            .map(id -> dokumentobjektRepository.findById(id).orElseThrow().getLinkCheckedAt())
+            .sorted()
+            .toList();
+    for (var i = 1; i < startTimes.size(); i++) {
+      var gap = Duration.between(startTimes.get(i - 1), startTimes.get(i));
+      assertTrue(gap.toMillis() >= 75, "Gap between checks was " + gap);
+    }
+  }
+
+  @Test
+  void linkCheckSchedulerShouldStopBatchWhenProxyGoesDown() throws Exception {
+    // The first link fails without a response, and so do the reference URLs. The rest of the batch
+    // is left for the next run, instead of being ticked through at the rate without any checks.
+    useHttpsSource();
+    var otherIds = new ArrayList<String>();
+    for (var i = 0; i < 4; i++) {
+      var response =
+          post(
+              "/dokumentbeskrivelse/" + dokumentbeskrivelseDTO.getId() + "/dokumentobjekt",
+              getDokumentobjektJSON());
+      assertEquals(HttpStatus.CREATED, response.getStatusCode());
+      otherIds.add(gson.fromJson(response.getBody(), DokumentobjektDTO.class).getId());
+    }
+    // The https link is first in the queue
+    var checkedAt = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    for (var id : otherIds) {
+      dokumentobjektRepository.setLinkOk(id, HTTPS_SOURCE_URL, checkedAt);
+    }
+
+    var target = AopTestUtils.getTargetObject(fulltextLinkCheckScheduler);
+    var originalRate = ReflectionTestUtils.getField(target, "rate");
+    ReflectionTestUtils.setField(target, "rate", 1.0);
+    var start = System.nanoTime();
+    try (var proxy = startTunnelProxy("HTTP/1.1 503 Service Unavailable", null)) {
+      fulltextLinkCheckScheduler.checkLinks();
+      assertEquals(
+          List.of("CONNECT example.com:443 HTTP/1.1", "GET " + REFERENCE_URL + " HTTP/1.1"),
+          proxy.requests().stream().distinct().toList());
+    } finally {
+      ReflectionTestUtils.setField(target, "rate", originalRate);
+    }
+
+    // Five links at one a second would take at least four seconds
+    assertTrue(Duration.ofNanos(System.nanoTime() - start).toMillis() < 3000);
+    assertFalse(dokumentobjektService.isProxyWorking());
+    for (var id : otherIds) {
+      assertEquals(
+          checkedAt, dokumentobjektRepository.findById(id).orElseThrow().getLinkCheckedAt());
+    }
+  }
+
+  private void checkLinksWithBatchSize(int batchSize) {
+    var target = AopTestUtils.getTargetObject(fulltextLinkCheckScheduler);
+    var originalBatchSize = ReflectionTestUtils.getField(target, "batchSize");
+    ReflectionTestUtils.setField(target, "batchSize", batchSize);
+    try {
+      fulltextLinkCheckScheduler.checkLinks();
+    } finally {
+      ReflectionTestUtils.setField(target, "batchSize", originalBatchSize);
+    }
   }
 
   @Test
@@ -1383,38 +1479,37 @@ class DokumentobjektControllerTest extends EinnsynControllerTestBase {
     List<String> sourceRanges = Collections.synchronizedList(new ArrayList<>());
     List<String> sourceConnections = Collections.synchronizedList(new ArrayList<>());
     Thread.ofVirtual()
-        .start(
-            () -> {
-              while (!serverSocket.isClosed()) {
-                try (var socket = serverSocket.accept()) {
-                  var request = readRequest(socket);
-                  requests.add(request);
-                  var isConnect = request != null && request.startsWith("CONNECT ");
-                  if (isConnect && tunnelSslContext != null) {
-                    respond(socket, "HTTP/1.1 200 Connection established");
-                    try (var tlsSocket =
-                        (SSLSocket)
-                            tunnelSslContext
-                                .getSocketFactory()
-                                .createSocket(socket, null, socket.getPort(), false)) {
-                      tlsSocket.setUseClientMode(false);
-                      var lines = readRequestLines(tlsSocket);
-                      var range = header(lines, "Range");
-                      sourceRanges.add(range);
-                      sourceConnections.add(header(lines, "Connection"));
-                      respond(tlsSocket, sourceStatusForRange.apply(range));
-                    }
-                  } else {
-                    var statusLine = isConnect ? connectStatusLine : httpStatusLine;
-                    if (statusLine != null) {
-                      respond(socket, statusLine);
-                    }
-                  }
-                } catch (IOException _) {
-                  // The server socket was closed
+        .start(() -> {
+          while (!serverSocket.isClosed()) {
+            try (var socket = serverSocket.accept()) {
+              var request = readRequest(socket);
+              requests.add(request);
+              var isConnect = request != null && request.startsWith("CONNECT ");
+              if (isConnect && tunnelSslContext != null) {
+                respond(socket, "HTTP/1.1 200 Connection established");
+                try (var tlsSocket =
+                    (SSLSocket)
+                        tunnelSslContext
+                            .getSocketFactory()
+                            .createSocket(socket, null, socket.getPort(), false)) {
+                  tlsSocket.setUseClientMode(false);
+                  var lines = readRequestLines(tlsSocket);
+                  var range = header(lines, "Range");
+                  sourceRanges.add(range);
+                  sourceConnections.add(header(lines, "Connection"));
+                  respond(tlsSocket, sourceStatusForRange.apply(range));
+                }
+              } else {
+                var statusLine = isConnect ? connectStatusLine : httpStatusLine;
+                if (statusLine != null) {
+                  respond(socket, statusLine);
                 }
               }
-            });
+            } catch (IOException _) {
+              // The server socket was closed
+            }
+          }
+        });
 
     setDownloadProxy("localhost", serverSocket.getLocalPort());
     return new StartedTunnelProxy(

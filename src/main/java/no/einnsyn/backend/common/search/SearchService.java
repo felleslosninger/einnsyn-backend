@@ -225,36 +225,35 @@ public class SearchService {
       // Loop through the hits and convert them to SearchResultItems
       var searchResultItemList =
           responseList.stream()
-              .<BaseDTO>map(
-                  node -> {
-                    var id = node.id();
-                    var entity = IdUtils.resolveEntity(id);
-                    if (missingIds.contains(id)) {
-                      log.warn("Found non-existing object in elasticsearch: {}", id);
-                      return null;
-                    }
+              .<BaseDTO>map(node -> {
+                var id = node.id();
+                var entity = IdUtils.resolveEntity(id);
+                if (missingIds.contains(id)) {
+                  log.warn("Found non-existing object in elasticsearch: {}", id);
+                  return null;
+                }
 
-                    // Create a query object for the expand paths
-                    var query = new GetParameters();
-                    query.setExpand(new ArrayList<String>(expandPaths));
+                // Create a query object for the expand paths
+                var query = new GetParameters();
+                query.setExpand(new ArrayList<String>(expandPaths));
 
-                    // Get the DTO object from the database
-                    try {
-                      return switch (entity) {
-                        case "Journalpost" -> journalpostService.get(id, query);
-                        case "Saksmappe" -> saksmappeService.get(id, query);
-                        case "Moetemappe" -> moetemappeService.get(id, query);
-                        case "Moetesak" -> moetesakService.get(id, query);
-                        case null, default -> {
-                          log.warn("Found document in elasticsearch with unknown type: {}", id);
-                          yield null;
-                        }
-                      };
-                    } catch (EInnsynException e) {
-                      log.warn("Found non-existing object in elasticsearch: {}", id);
-                      return null;
+                // Get the DTO object from the database
+                try {
+                  return switch (entity) {
+                    case "Journalpost" -> journalpostService.get(id, query);
+                    case "Saksmappe" -> saksmappeService.get(id, query);
+                    case "Moetemappe" -> moetemappeService.get(id, query);
+                    case "Moetesak" -> moetesakService.get(id, query);
+                    case null, default -> {
+                      log.warn("Found document in elasticsearch with unknown type: {}", id);
+                      yield null;
                     }
-                  })
+                  };
+                } catch (EInnsynException e) {
+                  log.warn("Found non-existing object in elasticsearch: {}", id);
+                  return null;
+                }
+              })
               .filter(Objects::nonNull)
               .toList();
 
@@ -274,11 +273,10 @@ public class SearchService {
     var boolQuery = searchQueryService.getQueryBuilder(searchParams).build();
     var query =
         sortByScore
-            ? FunctionScoreQuery.of(
-                    f ->
-                        f.query(boolQuery._toQuery())
-                            .boostMode(FunctionBoostMode.Multiply)
-                            .functions(RECENT_DOCUMENT_BOOST_FUNCTION))
+            ? FunctionScoreQuery.of(f ->
+                    f.query(boolQuery._toQuery())
+                        .boostMode(FunctionBoostMode.Multiply)
+                        .functions(RECENT_DOCUMENT_BOOST_FUNCTION))
                 ._toQuery()
             : boolQuery._toQuery();
 
@@ -383,19 +381,17 @@ public class SearchService {
   SortOptions getSortOptions(String sortBy, String sortOrder, String missing, SortMode mode) {
     var sort = SortByMapper.resolve(sortBy);
     var order = "desc".equalsIgnoreCase(sortOrder) ? SortOrder.Desc : SortOrder.Asc;
-    return SortOptions.of(
-        b ->
-            b.field(
-                f -> {
-                  f.field(sort);
-                  f.order(order);
-                  // .missing and .mode can't be added to built-in fields like _score
-                  if (sort != null && !sort.startsWith("_")) {
-                    f.missing(missing);
-                    f.mode(mode);
-                  }
-                  return f;
-                }));
+    return SortOptions.of(b ->
+        b.field(f -> {
+          f.field(sort);
+          f.order(order);
+          // .missing and .mode can't be added to built-in fields like _score
+          if (sort != null && !sort.startsWith("_")) {
+            f.missing(missing);
+            f.mode(mode);
+          }
+          return f;
+        }));
   }
 
   /**

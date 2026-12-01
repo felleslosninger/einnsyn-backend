@@ -109,21 +109,19 @@ public class SearchQueryService {
       String originalDateString,
       String elasticsearchDateValue,
       boolean inclusiveTo) {
-    return RangeQuery.of(
-            r ->
-                r.date(
-                    d -> {
-                      d.field(fieldName);
-                      if (inclusiveTo) {
-                        d.lte(elasticsearchDateValue);
-                      } else {
-                        d.gte(elasticsearchDateValue);
-                      }
-                      if (RelativeDateMath.isValid(originalDateString)) {
-                        d.timeZone(NORWEGIAN_ZONE.getId());
-                      }
-                      return d;
-                    }))
+    return RangeQuery.of(r ->
+            r.date(d -> {
+              d.field(fieldName);
+              if (inclusiveTo) {
+                d.lte(elasticsearchDateValue);
+              } else {
+                d.gte(elasticsearchDateValue);
+              }
+              if (RelativeDateMath.isValid(originalDateString)) {
+                d.timeZone(NORWEGIAN_ZONE.getId());
+              }
+              return d;
+            }))
         ._toQuery();
   }
 

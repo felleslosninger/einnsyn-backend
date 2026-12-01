@@ -438,15 +438,14 @@ class LagretSoekControllerTest extends EinnsynLegacyElasticTestBase {
           CompletableFuture.runAsync(
               () -> lagretSoekService.addHits(lagretSoekIds, saksmappeDTO.getId()));
       Awaitility.await()
-          .until(
-              () ->
-                  jdbcTemplate.queryForObject(
-                          """
-                          SELECT count(*) FROM pg_stat_activity
-                          WHERE wait_event_type = 'Lock' AND query LIKE '%FOR NO KEY UPDATE%'
-                          """,
-                          Integer.class)
-                      > 0);
+          .until(() ->
+              jdbcTemplate.queryForObject(
+                      """
+                      SELECT count(*) FROM pg_stat_activity
+                      WHERE wait_event_type = 'Lock' AND query LIKE '%FOR NO KEY UPDATE%'
+                      """,
+                      Integer.class)
+                  > 0);
 
       // Waiting for the first row closes the cycle
       lockLagretSoek(connection, lagretSoekIds.getFirst());

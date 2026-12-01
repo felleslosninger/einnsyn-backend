@@ -971,24 +971,23 @@ class SaksmappeControllerTest extends EinnsynControllerTestBase {
     // Try to create 5 saksmapper with identical slug bases concurrently
     for (int i = 0; i < 5; i++) {
       final int threadId = i;
-      executorService.submit(
-          () -> {
-            try {
-              var saksmappeJSON = new JSONObject();
-              saksmappeJSON.put("offentligTittel", "Concurrent Test");
-              saksmappeJSON.put("offentligTittelSensitiv", "testOffentligTittelSensitiv");
-              saksmappeJSON.put("saksaar", 2025);
-              saksmappeJSON.put("sakssekvensnummer", 200);
-              saksmappeJSON.put("saksdato", "2025-01-01");
+      executorService.submit(() -> {
+        try {
+          var saksmappeJSON = new JSONObject();
+          saksmappeJSON.put("offentligTittel", "Concurrent Test");
+          saksmappeJSON.put("offentligTittelSensitiv", "testOffentligTittelSensitiv");
+          saksmappeJSON.put("saksaar", 2025);
+          saksmappeJSON.put("sakssekvensnummer", 200);
+          saksmappeJSON.put("saksdato", "2025-01-01");
 
-              var response = post("/arkivdel/" + arkivdelDTO.getId() + "/saksmappe", saksmappeJSON);
-              results.put(threadId, response);
-            } catch (Exception e) {
-              e.printStackTrace();
-            } finally {
-              latch.countDown();
-            }
-          });
+          var response = post("/arkivdel/" + arkivdelDTO.getId() + "/saksmappe", saksmappeJSON);
+          results.put(threadId, response);
+        } catch (Exception e) {
+          e.printStackTrace();
+        } finally {
+          latch.countDown();
+        }
+      });
     }
 
     // Wait for all threads to complete

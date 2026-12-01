@@ -336,17 +336,16 @@ class JournalpostSearchTest extends EinnsynControllerTestBase {
 
     // Test that the future journalpost is returned when accessible
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              var responseFuture = getAnon("/search?query=future");
-              assertEquals(HttpStatus.OK, responseFuture.getStatusCode());
-              PaginatedList<BaseDTO> searchResultFuture =
-                  gson.fromJson(responseFuture.getBody(), jptype);
-              assertNotNull(searchResultFuture);
-              assertEquals(1, searchResultFuture.getItems().size());
-              assertEquals(
-                  futureJournalpostDTO.getId(), searchResultFuture.getItems().getFirst().getId());
-            });
+        .untilAsserted(() -> {
+          var responseFuture = getAnon("/search?query=future");
+          assertEquals(HttpStatus.OK, responseFuture.getStatusCode());
+          PaginatedList<BaseDTO> searchResultFuture =
+              gson.fromJson(responseFuture.getBody(), jptype);
+          assertNotNull(searchResultFuture);
+          assertEquals(1, searchResultFuture.getItems().size());
+          assertEquals(
+              futureJournalpostDTO.getId(), searchResultFuture.getItems().getFirst().getId());
+        });
 
     delete("/journalpost/" + futureJournalpostDTO.getId());
   }

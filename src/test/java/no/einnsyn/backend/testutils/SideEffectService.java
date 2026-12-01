@@ -41,13 +41,11 @@ public class SideEffectService {
         .atMost(Duration.ofSeconds(10))
         .pollDelay(Duration.ZERO)
         .pollInterval(POLL_INTERVAL)
-        .until(
-            () -> {
-              var queuedTaskCount = ParallelRunner.getGlobalQueuedTaskCount();
-              var activeCount = sideEffectTaskExecutor.getActiveCount();
-              var isQueueEmpty =
-                  sideEffectTaskExecutor.getThreadPoolExecutor().getQueue().isEmpty();
-              return queuedTaskCount == 0 && activeCount == 0 && isQueueEmpty;
-            });
+        .until(() -> {
+          var queuedTaskCount = ParallelRunner.getGlobalQueuedTaskCount();
+          var activeCount = sideEffectTaskExecutor.getActiveCount();
+          var isQueueEmpty = sideEffectTaskExecutor.getThreadPoolExecutor().getQueue().isEmpty();
+          return queuedTaskCount == 0 && activeCount == 0 && isQueueEmpty;
+        });
   }
 }

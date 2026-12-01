@@ -25,14 +25,13 @@ public class IdUtils {
   private static Map<String, String> mergePrefixMaps() {
     var merged = new HashMap<String, String>();
     Stream.concat(IdPrefix.map.entrySet().stream(), IdPrefixInternal.map.entrySet().stream())
-        .forEach(
-            entry -> {
-              var previous = merged.putIfAbsent(entry.getKey(), entry.getValue());
-              if (previous != null) {
-                throw new IllegalStateException(
-                    "Entity " + entry.getKey() + " is registered in both IdPrefix maps");
-              }
-            });
+        .forEach(entry -> {
+          var previous = merged.putIfAbsent(entry.getKey(), entry.getValue());
+          if (previous != null) {
+            throw new IllegalStateException(
+                "Entity " + entry.getKey() + " is registered in both IdPrefix maps");
+          }
+        });
 
     // Make sure no entities share the same prefix.
     var prefixes = merged.values().stream().distinct().count();

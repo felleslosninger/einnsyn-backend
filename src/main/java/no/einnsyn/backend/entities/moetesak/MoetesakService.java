@@ -379,10 +379,9 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
       if (dokumentbeskrivelse != null) {
         var dokumentbeskrivelseES =
             dokumentbeskrivelse.stream()
-                .map(
-                    d ->
-                        (DokumentbeskrivelseES)
-                            dokumentbeskrivelseService.toLegacyES(d, new DokumentbeskrivelseES()))
+                .map(d ->
+                    (DokumentbeskrivelseES)
+                        dokumentbeskrivelseService.toLegacyES(d, new DokumentbeskrivelseES()))
                 .toList();
         moetesakES.setDokumentbeskrivelse(dokumentbeskrivelseES);
         for (var dokument : dokumentbeskrivelseES) {

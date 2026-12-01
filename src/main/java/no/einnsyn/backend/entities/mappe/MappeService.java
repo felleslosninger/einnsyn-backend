@@ -217,10 +217,9 @@ public abstract class MappeService<O extends Mappe, D extends MappeDTO>
       if (matrikkelnummerList != null && !matrikkelnummerList.isEmpty()) {
         mappeES.setMatrikkelnummer(
             matrikkelnummerList.stream()
-                .map(
-                    m ->
-                        (MatrikkelnummerES)
-                            matrikkelnummerService.toLegacyES(m, new MatrikkelnummerES()))
+                .map(m ->
+                    (MatrikkelnummerES)
+                        matrikkelnummerService.toLegacyES(m, new MatrikkelnummerES()))
                 .toList());
       }
     }

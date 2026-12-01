@@ -190,10 +190,9 @@ public abstract class RegistreringService<O extends Registrering, D extends Regi
       if (matrikkelnummerList != null && !matrikkelnummerList.isEmpty()) {
         registreringES.setMatrikkelnummer(
             matrikkelnummerList.stream()
-                .map(
-                    m ->
-                        (MatrikkelnummerES)
-                            matrikkelnummerService.toLegacyES(m, new MatrikkelnummerES()))
+                .map(m ->
+                    (MatrikkelnummerES)
+                        matrikkelnummerService.toLegacyES(m, new MatrikkelnummerES()))
                 .toList());
       }
     }
