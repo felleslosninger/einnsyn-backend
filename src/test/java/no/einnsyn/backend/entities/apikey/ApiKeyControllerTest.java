@@ -136,8 +136,7 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
 
     // The key's Enhet can see the Arkiv, the public key can't
     assertEquals(HttpStatus.NOT_FOUND, get("/arkiv/" + arkivId, publicKey).getStatusCode());
-    assertEquals(
-        HttpStatus.FORBIDDEN, post("/arkiv", getArkivJSON(), publicKey).getStatusCode());
+    assertEquals(HttpStatus.FORBIDDEN, post("/arkiv", getArkivJSON(), publicKey).getStatusCode());
 
     var authInfo = gson.fromJson(get("/me", publicKey).getBody(), AuthInfo.class);
     assertEquals("ApiKey", authInfo.getType());
