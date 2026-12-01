@@ -38,7 +38,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -59,23 +58,19 @@ class SaksmappeServiceTest extends EinnsynServiceTestBase {
   @Autowired private EntityManager entityManager;
   @Autowired private PlatformTransactionManager transactionManager;
 
-  @Mock private EInnsynAuthentication authentication;
   @Autowired protected Gson gson;
 
   @BeforeEach
-  void setupMock() {
+  void setupAuthentication() {
     var apiKey = apiKeyService.findBySecretKey(adminKey);
     var enhetId = apiKey.getEnhet().getId();
     var enhetOrgno = apiKey.getEnhet().getOrgnummer();
     var principal = new EInnsynPrincipalEnhet("ApiKey", apiKey.getId(), enhetId, enhetOrgno, false);
-    doReturn(principal).when(authentication).getPrincipal();
-
     var authorities =
         authenticationService.getAuthoritiesFromEnhet(List.of(apiKey.getEnhet()), "Write");
-    doReturn(authorities).when(authentication).getAuthorities();
 
     var securityContext = SecurityContextHolder.createEmptyContext();
-    securityContext.setAuthentication(authentication);
+    securityContext.setAuthentication(new EInnsynAuthentication(principal, null, authorities));
     SecurityContextHolder.setContext(securityContext);
   }
 
@@ -470,30 +465,27 @@ class SaksmappeServiceTest extends EinnsynServiceTestBase {
     newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     try {
       new TransactionTemplate(transactionManager)
-          .executeWithoutResult(
-              status -> {
-                var first = saksmappeRepository.findById(firstId).orElseThrow();
-                var second = saksmappeRepository.findById(secondId).orElseThrow();
-                assertFalse(
-                    saksmappeService.isIdentifierTaken(
-                        second, externalId, saksmappeRepository::findByExternalId),
-                    "A duplicate in the same field is left to the unique index");
+          .executeWithoutResult(status -> {
+            var first = saksmappeRepository.findById(firstId).orElseThrow();
+            var second = saksmappeRepository.findById(secondId).orElseThrow();
+            assertFalse(
+                saksmappeService.isIdentifierTaken(
+                    second, externalId, saksmappeRepository::findByExternalId),
+                "A duplicate in the same field is left to the unique index");
 
-                newTransaction.executeWithoutResult(
-                    moveStatus ->
-                        jdbcTemplate.update(
-                            "UPDATE saksmappe SET _external_id = ?, slug = ? WHERE _id = ?",
-                            "moved-" + externalId,
-                            externalId,
-                            firstId));
-                assertEquals(
-                    externalId, first.getExternalId(), "The loaded Saksmappe is now stale");
+            newTransaction.executeWithoutResult(moveStatus ->
+                jdbcTemplate.update(
+                    "UPDATE saksmappe SET _external_id = ?, slug = ? WHERE _id = ?",
+                    "moved-" + externalId,
+                    externalId,
+                    firstId));
+            assertEquals(externalId, first.getExternalId(), "The loaded Saksmappe is now stale");
 
-                assertTrue(
-                    saksmappeService.isIdentifierTaken(
-                        second, externalId, saksmappeRepository::findByExternalId),
-                    "The first Saksmappe now has the value as slug");
-              });
+            assertTrue(
+                saksmappeService.isIdentifierTaken(
+                    second, externalId, saksmappeRepository::findByExternalId),
+                "The first Saksmappe now has the value as slug");
+          });
     } finally {
       saksmappeService.delete(firstId);
       saksmappeService.delete(secondId);
@@ -577,29 +569,26 @@ class SaksmappeServiceTest extends EinnsynServiceTestBase {
     var securityContext = SecurityContextHolder.getContext();
     try (var executor = Executors.newSingleThreadExecutor()) {
       return new TransactionTemplate(transactionManager)
-          .execute(
-              status -> {
-                try {
-                  var first = saksmappeService.add(firstDTO);
-                  var pid =
-                      entityManager.createNativeQuery("SELECT pg_backend_pid()").getSingleResult();
-                  var second =
-                      executor.submit(
-                          () -> {
-                            SecurityContextHolder.setContext(securityContext);
-                            return saksmappeService.add(secondDTO);
-                          });
-                  var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-                  while (!second.isDone() && !isWaitingForAdvisoryLockOf(pid)) {
-                    assertTrue(
-                        System.nanoTime() < deadline, "Second write neither waited nor ended");
-                    Thread.sleep(10);
-                  }
-                  return new Race(first, second);
-                } catch (Exception e) {
-                  throw new IllegalStateException(e);
-                }
-              });
+          .execute(status -> {
+            try {
+              var first = saksmappeService.add(firstDTO);
+              var pid =
+                  entityManager.createNativeQuery("SELECT pg_backend_pid()").getSingleResult();
+              var second =
+                  executor.submit(() -> {
+                    SecurityContextHolder.setContext(securityContext);
+                    return saksmappeService.add(secondDTO);
+                  });
+              var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+              while (!second.isDone() && !isWaitingForAdvisoryLockOf(pid)) {
+                assertTrue(System.nanoTime() < deadline, "Second write neither waited nor ended");
+                Thread.sleep(10);
+              }
+              return new Race(first, second);
+            } catch (Exception e) {
+              throw new IllegalStateException(e);
+            }
+          });
     }
   }
 

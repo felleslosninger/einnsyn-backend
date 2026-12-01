@@ -4,6 +4,7 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SearchType;
+import co.elastic.clients.elasticsearch._types.SortMode;
 import co.elastic.clients.elasticsearch._types.SortOptions;
 import co.elastic.clients.elasticsearch._types.SortOrder;
 import co.elastic.clients.elasticsearch._types.query_dsl.FunctionBoostMode;
@@ -11,9 +12,11 @@ import co.elastic.clients.elasticsearch._types.query_dsl.FunctionScore;
 import co.elastic.clients.elasticsearch._types.query_dsl.FunctionScoreQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
+import co.elastic.clients.elasticsearch.core.search.Hit;
 import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
 import co.elastic.clients.json.JsonpUtils;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.StringReader;
@@ -30,11 +33,16 @@ import no.einnsyn.backend.common.responses.models.PaginatedList;
 import no.einnsyn.backend.common.search.models.SearchParameters;
 import no.einnsyn.backend.entities.base.models.BaseDTO;
 import no.einnsyn.backend.entities.journalpost.JournalpostService;
+import no.einnsyn.backend.entities.journalpost.models.Journalpost;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeService;
+import no.einnsyn.backend.entities.moetemappe.models.Moetemappe;
 import no.einnsyn.backend.entities.moetesak.MoetesakService;
+import no.einnsyn.backend.entities.moetesak.models.Moetesak;
 import no.einnsyn.backend.entities.saksmappe.SaksmappeService;
+import no.einnsyn.backend.entities.saksmappe.models.Saksmappe;
 import no.einnsyn.backend.utils.HashUtils;
 import no.einnsyn.backend.utils.id.IdUtils;
+import org.hibernate.Session;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +61,7 @@ public class SearchService {
   private final MoetesakService moetesakService;
   private final SearchQueryService searchQueryService;
   private final HttpServletRequest request;
+  private final EntityManager entityManager;
 
   @Value("${application.elasticsearch.index}")
   private String elasticsearchIndex;
@@ -94,7 +103,8 @@ public class SearchService {
       MoetemappeService moetemappeService,
       MoetesakService moetesakService,
       SearchQueryService searchQueryService,
-      HttpServletRequest request) {
+      HttpServletRequest request,
+      EntityManager entityManager) {
     this.esClient = esClient;
     this.journalpostService = journalpostService;
     this.saksmappeService = saksmappeService;
@@ -102,6 +112,7 @@ public class SearchService {
     this.moetesakService = moetesakService;
     this.searchQueryService = searchQueryService;
     this.request = request;
+    this.entityManager = entityManager;
   }
 
   /**
@@ -188,35 +199,61 @@ public class SearchService {
               ? new HashSet<String>(searchParams.getExpand())
               : new HashSet<String>();
 
+      // Load the hits with one query per entity type, so the gets below are served from the
+      // persistence context. The visibility filters apply as they do to a lookup by ID, so
+      // deleted or hidden hits come back as null, and are skipped instead of queried again.
+      var session = entityManager.unwrap(Session.class);
+      var missingIds = new HashSet<String>();
+      for (var entityClass :
+          List.of(Journalpost.class, Saksmappe.class, Moetemappe.class, Moetesak.class)) {
+        var ids =
+            responseList.stream()
+                .map(Hit::id)
+                .filter(id -> entityClass.getSimpleName().equals(IdUtils.resolveEntity(id)))
+                .toList();
+        if (ids.isEmpty()) {
+          continue;
+        }
+        var loaded = session.findMultiple(entityClass, ids);
+        for (var i = 0; i < ids.size(); i++) {
+          if (loaded.get(i) == null) {
+            missingIds.add(ids.get(i));
+          }
+        }
+      }
+
       // Loop through the hits and convert them to SearchResultItems
       var searchResultItemList =
           responseList.stream()
-              .map(
-                  node -> {
-                    var id = node.id();
-                    var entity = IdUtils.resolveEntity(id);
+              .<BaseDTO>map(node -> {
+                var id = node.id();
+                var entity = IdUtils.resolveEntity(id);
+                if (missingIds.contains(id)) {
+                  log.warn("Found non-existing object in elasticsearch: {}", id);
+                  return null;
+                }
 
-                    // Create a query object for the expand paths
-                    var query = new GetParameters();
-                    query.setExpand(new ArrayList<String>(expandPaths));
+                // Create a query object for the expand paths
+                var query = new GetParameters();
+                query.setExpand(new ArrayList<String>(expandPaths));
 
-                    // Get the DTO object from the database
-                    try {
-                      return switch (entity) {
-                        case "Journalpost" -> journalpostService.get(id, query);
-                        case "Saksmappe" -> saksmappeService.get(id, query);
-                        case "Moetemappe" -> moetemappeService.get(id, query);
-                        case "Moetesak" -> moetesakService.get(id, query);
-                        default -> {
-                          log.warn("Found document in elasticsearch with unknown type: " + id);
-                          yield (BaseDTO) null;
-                        }
-                      };
-                    } catch (EInnsynException e) {
-                      log.warn("Found non-existing object in elasticsearch: " + id);
-                      return (BaseDTO) null;
+                // Get the DTO object from the database
+                try {
+                  return switch (entity) {
+                    case "Journalpost" -> journalpostService.get(id, query);
+                    case "Saksmappe" -> saksmappeService.get(id, query);
+                    case "Moetemappe" -> moetemappeService.get(id, query);
+                    case "Moetesak" -> moetesakService.get(id, query);
+                    case null, default -> {
+                      log.warn("Found document in elasticsearch with unknown type: {}", id);
+                      yield null;
                     }
-                  })
+                  };
+                } catch (EInnsynException e) {
+                  log.warn("Found non-existing object in elasticsearch: {}", id);
+                  return null;
+                }
+              })
               .filter(Objects::nonNull)
               .toList();
 
@@ -236,11 +273,10 @@ public class SearchService {
     var boolQuery = searchQueryService.getQueryBuilder(searchParams).build();
     var query =
         sortByScore
-            ? FunctionScoreQuery.of(
-                    f ->
-                        f.query(boolQuery._toQuery())
-                            .boostMode(FunctionBoostMode.Multiply)
-                            .functions(RECENT_DOCUMENT_BOOST_FUNCTION))
+            ? FunctionScoreQuery.of(f ->
+                    f.query(boolQuery._toQuery())
+                        .boostMode(FunctionBoostMode.Multiply)
+                        .functions(RECENT_DOCUMENT_BOOST_FUNCTION))
                 ._toQuery()
             : boolQuery._toQuery();
 
@@ -300,8 +336,10 @@ public class SearchService {
     // Documents without the sort field go last in the requested order. The reversed query used for
     // endingBefore must be the exact inverse, so there they go first.
     var missing = reversed ? "_first" : "_last";
-    searchRequestBuilder.sort(getSortOptions(sortBy, sortOrder, missing));
-    searchRequestBuilder.sort(getSortOptions("id", sortOrder, missing));
+    // It must also sort on the same value of a field that holds several.
+    var mode = SortByMapper.resolveMode(sortBy);
+    searchRequestBuilder.sort(getSortOptions(sortBy, sortOrder, missing, mode));
+    searchRequestBuilder.sort(getSortOptions("id", sortOrder, missing, null));
 
     // We only need the ID of each match, so don't fetch sources
     searchRequestBuilder.source(b -> b.fetch(false));
@@ -340,21 +378,20 @@ public class SearchService {
             || !CollectionUtils.isEmpty(searchParams.getSkjermingshjemmel()));
   }
 
-  SortOptions getSortOptions(String sortBy, String sortOrder, String missing) {
+  SortOptions getSortOptions(String sortBy, String sortOrder, String missing, SortMode mode) {
     var sort = SortByMapper.resolve(sortBy);
     var order = "desc".equalsIgnoreCase(sortOrder) ? SortOrder.Desc : SortOrder.Asc;
-    return SortOptions.of(
-        b ->
-            b.field(
-                f -> {
-                  f.field(sort);
-                  f.order(order);
-                  // .missing can't be added to built-in fields like _score
-                  if (sort != null && !sort.startsWith("_")) {
-                    f.missing(missing);
-                  }
-                  return f;
-                }));
+    return SortOptions.of(b ->
+        b.field(f -> {
+          f.field(sort);
+          f.order(order);
+          // .missing and .mode can't be added to built-in fields like _score
+          if (sort != null && !sort.startsWith("_")) {
+            f.missing(missing);
+            f.mode(mode);
+          }
+          return f;
+        }));
   }
 
   /**

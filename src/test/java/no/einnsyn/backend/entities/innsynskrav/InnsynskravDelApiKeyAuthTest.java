@@ -3,10 +3,12 @@ package no.einnsyn.backend.entities.innsynskrav;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.reflect.TypeToken;
+import java.util.List;
 import no.einnsyn.backend.EinnsynControllerTestBase;
 import no.einnsyn.backend.authentication.bruker.models.TokenResponse;
 import no.einnsyn.backend.common.exceptions.models.AuthorizationException;
@@ -18,6 +20,7 @@ import no.einnsyn.backend.entities.bruker.models.Bruker;
 import no.einnsyn.backend.entities.bruker.models.BrukerDTO;
 import no.einnsyn.backend.entities.innsynskrav.models.InnsynskravDTO;
 import no.einnsyn.backend.entities.innsynskravbestilling.models.InnsynskravBestillingDTO;
+import no.einnsyn.backend.entities.journalpost.models.JournalpostDTO;
 import no.einnsyn.backend.entities.saksmappe.models.SaksmappeDTO;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -194,6 +197,118 @@ class InnsynskravApiKeyAuthTest extends EinnsynControllerTestBase {
         delete("/innsynskravBestilling/" + innsynskravBestillingDTO.getId(), bruker1Token)
             .getStatusCode());
     deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
+  }
+
+  @Test
+  void testListInnsynskravWithHiddenJournalpost() throws Exception {
+    var visibleJournalpostId =
+        getJournalpostList(saksmappeDTO.getId()).getItems().getFirst().getId();
+    var hiddenJournalpostJSON = getJournalpostJSON();
+    hiddenJournalpostJSON.put("journalenhet", journalenhet2Id);
+    var response =
+        postAdmin("/saksmappe/" + saksmappeDTO.getId() + "/journalpost", hiddenJournalpostJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var hiddenJournalpostId = gson.fromJson(response.getBody(), JournalpostDTO.class).getId();
+
+    var innsynskravBestillingJSON = getInnsynskravBestillingJSON();
+    innsynskravBestillingJSON.put(
+        "innsynskrav",
+        new JSONArray()
+            .put(getInnsynskravJSON().put("journalpost", visibleJournalpostId))
+            .put(getInnsynskravJSON().put("journalpost", hiddenJournalpostId)));
+    response = post("/innsynskravBestilling", innsynskravBestillingJSON, bruker1Token);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var innsynskravBestillingDTO =
+        gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
+    var type = new TypeToken<PaginatedList<InnsynskravDTO>>() {}.getType();
+
+    var journalenhet2 = enhetRepository.findById(journalenhet2Id).orElseThrow();
+    journalenhet2.setSkjult(true);
+    enhetRepository.saveAndFlush(journalenhet2);
+    try {
+      // The Bruker still sees both Innsynskrav, but only the visible Journalpost is expanded
+      response =
+          get("/bruker/" + bruker1.getId() + "/innsynskrav?expand=journalpost", bruker1Token);
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      PaginatedList<InnsynskravDTO> list = gson.fromJson(response.getBody(), type);
+      assertEquals(2, list.getItems().size());
+      assertJournalpostExpanded(list, visibleJournalpostId, true);
+      assertJournalpostExpanded(list, hiddenJournalpostId, false);
+
+      response =
+          get(
+              "/innsynskravBestilling/"
+                  + innsynskravBestillingDTO.getId()
+                  + "/innsynskrav?expand=journalpost",
+              bruker1Token);
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      list = gson.fromJson(response.getBody(), type);
+      assertEquals(2, list.getItems().size());
+      assertJournalpostExpanded(list, visibleJournalpostId, true);
+      assertJournalpostExpanded(list, hiddenJournalpostId, false);
+
+      response =
+          get(
+              "/innsynskravBestilling/"
+                  + innsynskravBestillingDTO.getId()
+                  + "?expand=innsynskrav.journalpost",
+              bruker1Token);
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      var expandedBestilling = gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
+      list =
+          new PaginatedList<>(
+              expandedBestilling.getInnsynskrav().stream()
+                  .map(ExpandableField::getExpandedObject)
+                  .toList());
+      assertEquals(2, list.getItems().size());
+      assertJournalpostExpanded(list, visibleJournalpostId, true);
+      assertJournalpostExpanded(list, hiddenJournalpostId, false);
+      var hiddenInnsynskravId =
+          list.getItems().stream()
+              .filter(i -> i.getJournalpost().getId().equals(hiddenJournalpostId))
+              .findFirst()
+              .orElseThrow()
+              .getId();
+      response = get("/innsynskrav/" + hiddenInnsynskravId + "?expand=journalpost", bruker1Token);
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      var innsynskravDTO = gson.fromJson(response.getBody(), InnsynskravDTO.class);
+      assertEquals(hiddenJournalpostId, innsynskravDTO.getJournalpost().getId());
+      assertFalse(innsynskravDTO.getJournalpost().isExpanded());
+
+      // The hidden Enhet and admins still see the Journalpost
+      response =
+          get("/enhet/" + journalenhet2Id + "/innsynskrav?expand=journalpost", journalenhet2Key);
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      list = gson.fromJson(response.getBody(), type);
+      assertJournalpostExpanded(list, hiddenJournalpostId, true);
+
+      response = getAdmin("/bruker/" + bruker1.getId() + "/innsynskrav?expand=journalpost");
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      list = gson.fromJson(response.getBody(), type);
+      assertJournalpostExpanded(list, hiddenJournalpostId, true);
+    } finally {
+      journalenhet2 = enhetRepository.findById(journalenhet2Id).orElseThrow();
+      journalenhet2.setSkjult(false);
+      enhetRepository.saveAndFlush(journalenhet2);
+      assertEquals(
+          HttpStatus.OK,
+          delete("/innsynskravBestilling/" + innsynskravBestillingDTO.getId(), bruker1Token)
+              .getStatusCode());
+      deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
+      assertEquals(
+          HttpStatus.OK, deleteAdmin("/journalpost/" + hiddenJournalpostId).getStatusCode());
+    }
+  }
+
+  private void assertJournalpostExpanded(
+      PaginatedList<InnsynskravDTO> list, String journalpostId, boolean expanded) {
+    var journalpost =
+        list.getItems().stream()
+            .map(InnsynskravDTO::getJournalpost)
+            .filter(j -> j.getId().equals(journalpostId))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(expanded, journalpost.isExpanded());
   }
 
   @Test
@@ -501,5 +616,64 @@ class InnsynskravApiKeyAuthTest extends EinnsynControllerTestBase {
     deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
     assertEquals(
         HttpStatus.OK, delete("/arkiv/" + arkiv2DTO.getId(), journalenhet2Key).getStatusCode());
+  }
+
+  @Test
+  void testJournalpostShowsOwnInnsynskrav() throws Exception {
+    var journalpostList = getJournalpostList(saksmappeDTO.getId()).getItems();
+    var orderedId = journalpostList.getFirst().getId();
+    var bestilling1DTO = addInnsynskravBestilling(bruker1Token, orderedId);
+    var bestilling2DTO = addInnsynskravBestilling(bruker2Token, orderedId);
+    var innsynskrav1Id = bestilling1DTO.getInnsynskrav().getFirst().getId();
+    var innsynskrav2Id = bestilling2DTO.getInnsynskrav().getFirst().getId();
+    esClient.indices().refresh(r -> r.index(elasticsearchIndex));
+    var listType = new TypeToken<PaginatedList<JournalpostDTO>>() {}.getType();
+
+    // Search: only the ordered journalpost has an innsynskrav, and only the user's own
+    var response =
+        get("/search?entity=Journalpost&saksmappe=" + saksmappeDTO.getId(), bruker1Token);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    PaginatedList<JournalpostDTO> searchResult = gson.fromJson(response.getBody(), listType);
+    assertEquals(journalpostList.size(), searchResult.getItems().size());
+    for (var journalpostDTO : searchResult.getItems()) {
+      var expected = journalpostDTO.getId().equals(orderedId) ? List.of(innsynskrav1Id) : List.of();
+      assertEquals(expected, getInnsynskravIds(journalpostDTO));
+    }
+
+    // List
+    response = get("/saksmappe/" + saksmappeDTO.getId() + "/journalpost", bruker2Token);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    PaginatedList<JournalpostDTO> listResult = gson.fromJson(response.getBody(), listType);
+    for (var journalpostDTO : listResult.getItems()) {
+      var expected = journalpostDTO.getId().equals(orderedId) ? List.of(innsynskrav2Id) : List.of();
+      assertEquals(expected, getInnsynskravIds(journalpostDTO));
+    }
+
+    // Get, with expand
+    response = get("/journalpost/" + orderedId + "?expand=innsynskrav", bruker1Token);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var journalpostDTO = gson.fromJson(response.getBody(), JournalpostDTO.class);
+    var innsynskravDTO = journalpostDTO.getInnsynskrav().getFirst().getExpandedObject();
+    assertEquals(innsynskrav1Id, innsynskravDTO.getId());
+    assertEquals(orderedId, innsynskravDTO.getJournalpost().getId());
+
+    // Not set for anonymous users or Enhets
+    response = getAnon("/journalpost/" + orderedId);
+    assertNull(gson.fromJson(response.getBody(), JournalpostDTO.class).getInnsynskrav());
+    response = get("/journalpost/" + orderedId);
+    assertNull(gson.fromJson(response.getBody(), JournalpostDTO.class).getInnsynskrav());
+
+    deleteInnsynskravFromBestilling(bestilling1DTO);
+    deleteInnsynskravFromBestilling(bestilling2DTO);
+    assertEquals(
+        HttpStatus.OK,
+        delete("/innsynskravBestilling/" + bestilling1DTO.getId(), bruker1Token).getStatusCode());
+    assertEquals(
+        HttpStatus.OK,
+        delete("/innsynskravBestilling/" + bestilling2DTO.getId(), bruker2Token).getStatusCode());
+  }
+
+  private List<String> getInnsynskravIds(JournalpostDTO journalpostDTO) {
+    return journalpostDTO.getInnsynskrav().stream().map(ExpandableField::getId).toList();
   }
 }

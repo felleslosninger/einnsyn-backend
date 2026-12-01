@@ -76,13 +76,12 @@ class SearchQueryParserTest {
 
   private String[] buildFieldsWithSuffix(String[] baseFields, String suffix) {
     return Arrays.stream(baseFields)
-        .map(
-            field -> {
-              var parts = field.split("\\^");
-              var fieldName = parts[0];
-              var boost = parts.length > 1 ? "^" + parts[1] : "";
-              return fieldName + "." + suffix + boost;
-            })
+        .map(field -> {
+          var parts = field.split("\\^");
+          var fieldName = parts[0];
+          var boost = parts.length > 1 ? "^" + parts[1] : "";
+          return fieldName + "." + suffix + boost;
+        })
         .toArray(String[]::new);
   }
 

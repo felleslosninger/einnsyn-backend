@@ -24,6 +24,7 @@ import lombok.Setter;
 import no.einnsyn.backend.common.indexable.Indexable;
 import no.einnsyn.backend.entities.dokumentbeskrivelse.models.Dokumentbeskrivelse;
 import no.einnsyn.backend.entities.enhet.models.Enhet;
+import no.einnsyn.backend.entities.innsynskrav.models.Innsynskrav;
 import no.einnsyn.backend.entities.korrespondansepart.models.Korrespondansepart;
 import no.einnsyn.backend.entities.matrikkelnummer.models.Matrikkelnummer;
 import no.einnsyn.backend.entities.registrering.models.Registrering;
@@ -145,6 +146,21 @@ public class Journalpost extends Registrering implements Indexable {
   @OrderBy("id ASC")
   private List<Korrespondansepart> korrespondansepart;
 
+  // The logged-in Bruker's own innsynskrav. The Bruker is on the bestilling.
+  @OneToMany(fetch = FetchType.LAZY, mappedBy = "journalpost")
+  @Filter(
+      name = "brukerFilter",
+      condition =
+          """
+          $FILTER_PLACEHOLDER$.innsynskrav_id IN (
+            SELECT bestilling.id
+            FROM innsynskrav bestilling
+            WHERE bestilling.bruker__id = :brukerId
+          )
+          """)
+  @OrderBy("id ASC")
+  private List<Innsynskrav> innsynskrav;
+
   @JoinTable(
       name = "journalpost_dokumentbeskrivelse",
       joinColumns = {@JoinColumn(name = "journalpost_id", referencedColumnName = "journalpost_id")},
@@ -228,8 +244,8 @@ public class Journalpost extends Registrering implements Indexable {
   protected void preUpdate() {
     super.preUpdate();
 
-    // Keep journalpostIri in sync with externalId
-    if (externalId != null && !externalId.equals(legacyIri)) {
+    // Keep journalpostIri in sync with externalId as long as the latter is an IRI
+    if (externalId != null && !externalId.equals(legacyIri) && IRIMatcher.matches(externalId)) {
       legacyIri = externalId;
     }
 
