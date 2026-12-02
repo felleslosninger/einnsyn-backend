@@ -38,6 +38,7 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
     assertEquals("ApiKeyName", apiKeyDTO.getName());
     assertEquals(enhetDTO.getId(), apiKeyDTO.getEnhet().getId());
     assertEquals("write", apiKeyDTO.getAccess());
+    assertTrue(apiKeyDTO.getSecretKey().startsWith("secret_write_"));
 
     response = get("/apiKey/" + apiKeyDTO.getId());
     apiKeyDTO = gson.fromJson(response.getBody(), ApiKeyDTO.class);
@@ -93,7 +94,7 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.CREATED, response.getStatusCode());
     var highVolumeDTO = gson.fromJson(response.getBody(), ApiKeyDTO.class);
     var highVolumeSecret = highVolumeDTO.getSecretKey();
-    assertTrue(highVolumeSecret.startsWith(ApiKeyService.HIGH_VOLUME_SECRET_PREFIX + "_"));
+    assertTrue(highVolumeSecret.startsWith("secret_hv_write_"));
 
     response = get("/apiKey/" + highVolumeDTO.getId(), highVolumeSecret);
     assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -133,6 +134,7 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
     var publicDTO = gson.fromJson(response.getBody(), ApiKeyDTO.class);
     assertEquals("public", publicDTO.getAccess());
     var publicKey = publicDTO.getSecretKey();
+    assertTrue(publicKey.startsWith("secret_public_"));
 
     // The key's Enhet can see the Arkiv, the public key can't
     assertEquals(HttpStatus.NOT_FOUND, get("/arkiv/" + arkivId, publicKey).getStatusCode());

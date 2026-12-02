@@ -72,17 +72,19 @@ public class ApiKeyService extends BaseService<ApiKey, ApiKeyDTO> {
     // for the create response, and is deliberately never put on the DTO, since the request DTO is
     // logged.
     if (apiKey.getId() == null) {
-      var prefix =
-          Boolean.TRUE.equals(dto.getHighVolume()) ? HIGH_VOLUME_SECRET_PREFIX : SECRET_PREFIX;
-      var secretKey = IdGenerator.generateSecret(prefix);
-      apiKey.setSecretKey(secretKey);
-      apiKey.setSecret(HashUtils.sha256Hex(secretKey));
-      log.trace("apiKey secret hash generated");
-
       if (dto.getAccess() != null) {
         apiKey.setAccess(dto.getAccess());
         log.trace("apiKey.setAccess({})", apiKey.getAccess());
       }
+
+      // The access level is in the key so people can see it. It is never read back from the key;
+      // the stored column decides, and both are fixed at creation.
+      var prefix =
+          Boolean.TRUE.equals(dto.getHighVolume()) ? HIGH_VOLUME_SECRET_PREFIX : SECRET_PREFIX;
+      var secretKey = IdGenerator.generateSecret(prefix + "_" + apiKey.getAccess());
+      apiKey.setSecretKey(secretKey);
+      apiKey.setSecret(HashUtils.sha256Hex(secretKey));
+      log.trace("apiKey secret hash generated");
     } else if (dto.getHighVolume() != null) {
       throw new BadRequestException("highVolume can only be set on creation");
     } else if (dto.getAccess() != null) {
