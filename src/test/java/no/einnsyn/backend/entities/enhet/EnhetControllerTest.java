@@ -485,20 +485,29 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
     response = post("/arkiv/" + arkivDTO.getId() + "/arkivdel", getArkivdelJSON());
     var arkivdelDTO = gson.fromJson(response.getBody(), ArkivdelDTO.class);
     var saksmappeJSON = getSaksmappeJSON();
+    // Innsynskrav for journalpost3 are sent to an underenhet
+    var journalpost3JSON = getJournalpostJSON();
+    journalpost3JSON.put("administrativEnhet", "UNDER");
     saksmappeJSON.put(
         "journalpost",
-        new JSONArray(List.of(getJournalpostJSON(), getJournalpostJSON(), getJournalpostJSON())));
+        new JSONArray(List.of(getJournalpostJSON(), getJournalpostJSON(), journalpost3JSON)));
     response = post("/arkivdel/" + arkivdelDTO.getId() + "/saksmappe", saksmappeJSON);
     var saksmappe = gson.fromJson(response.getBody(), SaksmappeDTO.class);
     assertNotNull(saksmappe.getId());
-    var journalpostList = getJournalpostList(saksmappe.getId()).getItems();
+    var journalpostList = new ArrayList<>(getJournalpostList(saksmappe.getId()).getItems());
+    var journalpost3 =
+        journalpostList.stream()
+            .filter(jp -> "UNDER".equals(jp.getAdministrativEnhet()))
+            .findFirst()
+            .orElseThrow();
+    journalpostList.remove(journalpost3);
     var journalpost1 = journalpostList.get(0);
     var journalpost2 = journalpostList.get(1);
-    var journalpost3 = journalpostList.get(2);
 
     // Add journalpost for another enhet
     var journalpost4JSON = getJournalpostJSON();
     journalpost4JSON.put("journalenhet", journalenhet2Id);
+    journalpost4JSON.put("administrativEnhetObjekt", journalenhet2Id);
     response = postAdmin("/saksmappe/" + saksmappe.getId() + "/journalpost", journalpost4JSON);
     var journalpost4 = gson.fromJson(response.getBody(), JournalpostDTO.class);
 
@@ -561,7 +570,14 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
     assertEquals(1, innsynskravList.getItems().size());
     assertEquals(innsynskrav4.getId(), innsynskravList.getItems().get(0).getId());
 
-    // List innsynskrav (DESC)
+    // The underenhet only sees what was sent to it
+    response = get("/enhet/" + underenhetId + "/innsynskrav");
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    innsynskravList = gson.fromJson(response.getBody(), type);
+    assertEquals(1, innsynskravList.getItems().size());
+    assertEquals(innsynskrav3.getId(), innsynskravList.getItems().get(0).getId());
+
+    // List innsynskrav (DESC), including the underenhet's
     response = get("/enhet/" + journalenhetId + "/innsynskrav");
     assertEquals(HttpStatus.OK, response.getStatusCode());
     innsynskravList = gson.fromJson(response.getBody(), type);

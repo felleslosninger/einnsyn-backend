@@ -265,9 +265,17 @@ public class InnsynskravService extends BaseService<Innsynskrav, InnsynskravDTO>
     }
     if (params instanceof ListByEnhetParameters p && p.getEnhetId() != null) {
       var enhet = enhetService.findOrThrow(p.getEnhetId());
+      // Innsynskrav.enhet is the recipient, often an underenhet of the requested Enhet
+      var enhetIds = enhetService.getSubtreeIdList(enhet.getId());
       return new Paginators<>(
-          (pivot, pageRequest) -> repository.paginateAsc(enhet, pivot, pageRequest),
-          (pivot, pageRequest) -> repository.paginateDesc(enhet, pivot, pageRequest));
+          (pivot, pageRequest) ->
+              pivot == null
+                  ? repository.paginateAsc(enhetIds, pageRequest)
+                  : repository.paginateAsc(enhetIds, pivot, pageRequest),
+          (pivot, pageRequest) ->
+              pivot == null
+                  ? repository.paginateDesc(enhetIds, pageRequest)
+                  : repository.paginateDesc(enhetIds, pivot, pageRequest));
     }
 
     return super.getPaginators(params);
