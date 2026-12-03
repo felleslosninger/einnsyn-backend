@@ -1,5 +1,6 @@
 package no.einnsyn.backend.entities.registrering.models;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -13,6 +14,8 @@ import no.einnsyn.backend.common.hasslug.HasSlug;
 import no.einnsyn.backend.entities.arkivbase.models.ArkivBase;
 import no.einnsyn.backend.entities.enhet.models.Enhet;
 import no.einnsyn.backend.entities.matrikkelnummer.models.Matrikkelnummer;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Setter
@@ -37,6 +40,11 @@ public abstract class Registrering extends ArkivBase implements HasSlug {
 
   // Legacy, IRI of administrativEnhet (or journalenhet as fallback)
   protected String arkivskaper;
+
+  // Organization numbers of the municipalities this object concerns.
+  @JdbcTypeCode(SqlTypes.ARRAY)
+  @Column(name = "gjelder_kommune", columnDefinition = "text[]")
+  protected List<String> gjelderKommune;
 
   public abstract List<Matrikkelnummer> getMatrikkelnummer();
 

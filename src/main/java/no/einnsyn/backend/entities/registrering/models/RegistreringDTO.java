@@ -83,6 +83,12 @@ public class RegistreringDTO extends ArkivBaseDTO {
       groups = {Insert.class, Update.class})
   protected List<@Valid ExpandableField<MatrikkelnummerDTO>> matrikkelnummer;
 
+  /**
+   * Organization numbers (9 digits) of the municipalities this Registrering concerns. If not set,
+   * the value from the parent Mappe applies. See Mappe.gjelderKommune.
+   */
+  protected List<String> gjelderKommune;
+
   /** The administrative unit that has been handed the responsibility for this resource. */
   @ExpandableObject(
       service = EnhetService.class,

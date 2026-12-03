@@ -16,6 +16,7 @@ import no.einnsyn.backend.entities.mappe.models.MappeES;
 import no.einnsyn.backend.entities.matrikkelnummer.models.MatrikkelnummerES;
 import no.einnsyn.backend.entities.moetemappe.models.Moetemappe;
 import no.einnsyn.backend.entities.saksmappe.models.Saksmappe;
+import no.einnsyn.backend.utils.GjelderKommuneUtils;
 import no.einnsyn.backend.utils.TimeConverter;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,6 +86,10 @@ public abstract class MappeService<O extends Mappe, D extends MappeDTO>
 
     if (dto.getBeskrivelse() != null) {
       mappe.setBeskrivelse(dto.getBeskrivelse());
+    }
+
+    if (dto.getGjelderKommune() != null) {
+      mappe.setGjelderKommune(GjelderKommuneUtils.validate(dto.getGjelderKommune()));
     }
 
     if (dto.getArkivdel() != null) {
@@ -165,6 +170,7 @@ public abstract class MappeService<O extends Mappe, D extends MappeDTO>
     dto.setOffentligTittel(mappe.getOffentligTittel());
     dto.setOffentligTittelSensitiv(mappe.getOffentligTittelSensitiv());
     dto.setBeskrivelse(mappe.getBeskrivelse());
+    dto.setGjelderKommune(mappe.getGjelderKommune());
     dto.setMatrikkelnummer(
         matrikkelnummerService.maybeExpand(
             mappe.getMatrikkelnummer(), "matrikkelnummer", expandPaths, currentPath));
