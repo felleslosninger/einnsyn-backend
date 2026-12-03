@@ -115,7 +115,6 @@ public interface InnsynskravRepository
         SELECT t.id FROM Enhet e
         JOIN LATERAL (
           SELECT i.id AS id FROM Innsynskrav i
-          JOIN i.journalpost j
           LEFT JOIN i.innsynskravBestilling ib
           WHERE i.enhet = e
           AND (i.sent IS NOT NULL OR ib.verifiedAt IS NOT NULL)
