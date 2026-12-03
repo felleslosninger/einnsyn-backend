@@ -4,6 +4,9 @@ import co.elastic.clients.elasticsearch._types.aggregations.CalendarInterval;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import no.einnsyn.backend.authentication.AuthenticationConfiguration;
+import no.einnsyn.backend.authentication.EInnsynPrincipal;
+import no.einnsyn.backend.authentication.EInnsynPrincipalBruker;
+import no.einnsyn.backend.authentication.EInnsynPrincipalEnhet;
 import no.einnsyn.backend.common.statistics.models.StatisticsResponse;
 import no.einnsyn.backend.entities.dokumentobjekt.DokumentobjektDownloadController;
 import org.springframework.core.MethodParameter;
@@ -16,6 +19,7 @@ import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
@@ -66,7 +70,7 @@ public class CacheControlAdvice implements ResponseBodyAdvice<Object> {
     headers.add(HttpHeaders.VARY, VARY);
     if (body instanceof StatisticsResponse statisticsResponse && !isHourly(statisticsResponse)) {
       headers.setCacheControl(CacheControl.maxAge(untilMidnight()).cachePublic());
-    } else if (isAnonymous(request)) {
+    } else if (isAnonymous(request) || isPublicApiKey()) {
       headers.setCacheControl(CacheControl.maxAge(ANONYMOUS_MAX_AGE).cachePublic());
     }
     return body;
@@ -82,6 +86,15 @@ public class CacheControlAdvice implements ResponseBodyAdvice<Object> {
     var requestHeaders = request.getHeaders();
     return !requestHeaders.containsHeader(HttpHeaders.AUTHORIZATION)
         && !requestHeaders.containsHeader(AuthenticationConfiguration.API_KEY_HEADER);
+  }
+
+  // Public API keys authenticate as neither an Enhet nor a Bruker, and get anonymous responses
+  private static boolean isPublicApiKey() {
+    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    return authentication != null
+        && authentication.getPrincipal() instanceof EInnsynPrincipal principal
+        && !(principal instanceof EInnsynPrincipalEnhet)
+        && !(principal instanceof EInnsynPrincipalBruker);
   }
 
   private static Duration untilMidnight() {

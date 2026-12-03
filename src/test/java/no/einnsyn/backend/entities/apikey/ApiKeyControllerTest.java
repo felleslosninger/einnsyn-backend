@@ -6,9 +6,12 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.google.gson.reflect.TypeToken;
+import java.time.LocalDateTime;
 import no.einnsyn.backend.EinnsynControllerTestBase;
+import no.einnsyn.backend.common.authinfo.models.AuthInfo;
 import no.einnsyn.backend.common.responses.models.PaginatedList;
 import no.einnsyn.backend.entities.apikey.models.ApiKeyDTO;
+import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
 import no.einnsyn.backend.entities.base.BaseService;
 import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
 import org.json.JSONObject;
@@ -34,6 +37,8 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
     assertNotNull(apiKeyDTO.getSecretKey()); // Only visible on creation
     assertEquals("ApiKeyName", apiKeyDTO.getName());
     assertEquals(enhetDTO.getId(), apiKeyDTO.getEnhet().getId());
+    assertEquals("write", apiKeyDTO.getAccess());
+    assertTrue(apiKeyDTO.getSecretKey().startsWith("secret_write_"));
 
     response = get("/apiKey/" + apiKeyDTO.getId());
     apiKeyDTO = gson.fromJson(response.getBody(), ApiKeyDTO.class);
@@ -89,7 +94,7 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.CREATED, response.getStatusCode());
     var highVolumeDTO = gson.fromJson(response.getBody(), ApiKeyDTO.class);
     var highVolumeSecret = highVolumeDTO.getSecretKey();
-    assertTrue(highVolumeSecret.startsWith(ApiKeyService.HIGH_VOLUME_SECRET_PREFIX + "_"));
+    assertTrue(highVolumeSecret.startsWith("secret_hv_write_"));
 
     response = get("/apiKey/" + highVolumeDTO.getId(), highVolumeSecret);
     assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -111,6 +116,52 @@ class ApiKeyControllerTest extends EinnsynControllerTestBase {
 
     assertEquals(HttpStatus.OK, delete("/apiKey/" + highVolumeDTO.getId()).getStatusCode());
     assertEquals(HttpStatus.OK, delete("/apiKey/" + standardDTO.getId()).getStatusCode());
+  }
+
+  @Test
+  void testPublicApiKey() throws Exception {
+    var arkivJSON = getArkivJSON();
+    arkivJSON.put("accessibleAfter", LocalDateTime.now().plusDays(2));
+    var response = post("/arkiv", arkivJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var arkivId = gson.fromJson(response.getBody(), ArkivDTO.class).getId();
+    assertEquals(HttpStatus.OK, get("/arkiv/" + arkivId).getStatusCode());
+
+    var publicJSON = getApiKeyJSON();
+    publicJSON.put("access", "public");
+    response = post("/enhet/" + journalenhetId + "/apiKey", publicJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var publicDTO = gson.fromJson(response.getBody(), ApiKeyDTO.class);
+    assertEquals("public", publicDTO.getAccess());
+    var publicKey = publicDTO.getSecretKey();
+    assertTrue(publicKey.startsWith("secret_public_"));
+
+    // The key's Enhet can see the Arkiv, the public key can't
+    assertEquals(HttpStatus.NOT_FOUND, get("/arkiv/" + arkivId, publicKey).getStatusCode());
+    assertEquals(HttpStatus.FORBIDDEN, post("/arkiv", getArkivJSON(), publicKey).getStatusCode());
+
+    var authInfo = gson.fromJson(get("/me", publicKey).getBody(), AuthInfo.class);
+    assertEquals("ApiKey", authInfo.getType());
+    assertEquals(publicDTO.getId(), authInfo.getId());
+
+    var actingAsHeaders = getAuthHeaders(publicKey);
+    actingAsHeaders.add("ACTING-AS", journalenhetId);
+    response = get("/arkiv/" + arkivId, actingAsHeaders);
+    assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+
+    var updateJSON = new JSONObject();
+    updateJSON.put("access", "write");
+    response = patch("/apiKey/" + publicDTO.getId(), updateJSON);
+    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+
+    // What deleting the Enhet outside this API leaves behind
+    var apiKey = apiKeyRepository.findById(publicDTO.getId()).orElseThrow();
+    apiKey.setEnhet(null);
+    apiKeyRepository.saveAndFlush(apiKey);
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/me", publicKey).getStatusCode());
+
+    assertEquals(HttpStatus.OK, deleteAdmin("/apiKey/" + publicDTO.getId()).getStatusCode());
+    assertEquals(HttpStatus.OK, delete("/arkiv/" + arkivId).getStatusCode());
   }
 
   @Test
