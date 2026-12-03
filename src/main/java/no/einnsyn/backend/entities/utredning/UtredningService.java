@@ -137,10 +137,9 @@ public class UtredningService extends ArkivBaseService<Utredning, UtredningDTO> 
     if (utredningsdokumentList != null) {
       dto.setUtredningsdokument(
           utredningsdokumentList.stream()
-              .map(
-                  dokument ->
-                      dokumentbeskrivelseService.maybeExpand(
-                          dokument, "utredningsdokument", expandPaths, currentPath))
+              .map(dokument ->
+                  dokumentbeskrivelseService.maybeExpand(
+                      dokument, "utredningsdokument", expandPaths, currentPath))
               .toList());
     }
 

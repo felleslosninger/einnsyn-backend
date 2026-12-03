@@ -185,11 +185,10 @@ public class MoetedokumentService extends RegistreringService<Moetedokument, Moe
       if (dokumentbeskrivelseList != null) {
         var dokumentbeskrivelseES =
             dokumentbeskrivelseList.stream()
-                .map(
-                    dokumentbeskrivelse ->
-                        (DokumentbeskrivelseES)
-                            dokumentbeskrivelseService.toLegacyES(
-                                dokumentbeskrivelse, new DokumentbeskrivelseES()))
+                .map(dokumentbeskrivelse ->
+                    (DokumentbeskrivelseES)
+                        dokumentbeskrivelseService.toLegacyES(
+                            dokumentbeskrivelse, new DokumentbeskrivelseES()))
                 .toList();
         moetedokumentES.setDokumentbeskrivelse(dokumentbeskrivelseES);
         for (var dokument : dokumentbeskrivelseES) {

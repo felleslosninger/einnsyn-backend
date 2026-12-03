@@ -238,16 +238,15 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
 
     // Verify that the integrasjonspunkt client was called
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(1))
-                    .sendInnsynskrav(
-                        orderCaptor.capture(), // Order.xml
-                        eq(handteresAvDTO.getOrgnummer()), // handteresAv
-                        eq(enhetDTO.getOrgnummer()),
-                        eq(enhetDTO.getInnsynskravEpost()),
-                        mailCaptor.capture() // mail content
-                        ));
+        .untilAsserted(() ->
+            verify(ipSender, times(1))
+                .sendInnsynskrav(
+                    orderCaptor.capture(), // Order.xml
+                    eq(handteresAvDTO.getOrgnummer()), // handteresAv
+                    eq(enhetDTO.getOrgnummer()),
+                    eq(enhetDTO.getInnsynskravEpost()),
+                    mailCaptor.capture() // mail content
+                    ));
 
     // Verify the XML contents. The fields "id" and "bestillingsdato" will change at runtime, so we
     // update the placeholders with real values
@@ -448,16 +447,15 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
 
     // Verify that the integrasjonspunkt client was called
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(1))
-                    .sendInnsynskrav(
-                        orderCaptor.capture(), // Order.xml
-                        eq(enhetOrderV2DTO.getOrgnummer()), // handteresAv
-                        eq(enhetOrderV2DTO.getOrgnummer()),
-                        eq(enhetOrderV2DTO.getInnsynskravEpost()),
-                        mailCaptor.capture() // mail content
-                        ));
+        .untilAsserted(() ->
+            verify(ipSender, times(1))
+                .sendInnsynskrav(
+                    orderCaptor.capture(), // Order.xml
+                    eq(enhetOrderV2DTO.getOrgnummer()), // handteresAv
+                    eq(enhetOrderV2DTO.getOrgnummer()),
+                    eq(enhetOrderV2DTO.getInnsynskravEpost()),
+                    mailCaptor.capture() // mail content
+                    ));
 
     // Verify contents of order.xml. Replace placeholders with runtime values.
     var actualXml = orderCaptor.getValue();
@@ -689,15 +687,14 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.OK, response.getStatusCode());
 
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(2))
-                    .sendInnsynskrav(
-                        orderCaptor.capture(),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, times(2))
+                .sendInnsynskrav(
+                    orderCaptor.capture(),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
 
     var actualOrders =
         orderCaptor.getAllValues().stream().map(this::extractOrderedDocuments).toList();
@@ -1092,15 +1089,14 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     // Check that InnsynskravSenderService tried to send through eFormidling
     // This is done in an async thread, so we need to wait
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(1))
-                    .sendInnsynskrav(
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class),
-                        any(String.class)));
+        .untilAsserted(() ->
+            verify(ipSender, times(1))
+                .sendInnsynskrav(
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class),
+                    any(String.class)));
 
     // Check that InnsynskravSenderService tried to send two emails (one with verification
     // link, one confirmation)
@@ -1169,20 +1165,19 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
 
     // Sending is done async, so we need to wait for it to get triggered
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              // Check that InnsynskravSenderService tried to send through eFormidling
-              verify(ipSender, times(1))
-                  .sendInnsynskrav(
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class));
+        .untilAsserted(() -> {
+          // Check that InnsynskravSenderService tried to send through eFormidling
+          verify(ipSender, times(1))
+              .sendInnsynskrav(
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class));
 
-              // Two mails should be sent (Verification link and confirmation)
-              verify(javaMailSender, times(2)).send(any(MimeMessage.class));
-            });
+          // Two mails should be sent (Verification link and confirmation)
+          verify(javaMailSender, times(2)).send(any(MimeMessage.class));
+        });
 
     // Check that the innsynskrav isn't verified
     response =
@@ -1196,17 +1191,16 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     // Try to send again, shouldn't send another mail, but should invoke ipSender once more
     innsynskravSenderService.sendInnsynskravBestilling(innsynskravBestillingId);
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              verify(javaMailSender, times(2)).send(any(MimeMessage.class));
-              verify(ipSender, times(2))
-                  .sendInnsynskrav(
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class));
-            });
+        .untilAsserted(() -> {
+          verify(javaMailSender, times(2)).send(any(MimeMessage.class));
+          verify(ipSender, times(2))
+              .sendInnsynskrav(
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class));
+        });
 
     // Check that the innsynskrav isn't verified
     response =
@@ -1218,17 +1212,16 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     // Try to send again, shouldn't send another mail, but should invoke ipSender once more
     innsynskravSenderService.sendInnsynskravBestilling(innsynskravBestillingDTO.getId());
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              verify(javaMailSender, times(2)).send(any(MimeMessage.class));
-              verify(ipSender, times(3))
-                  .sendInnsynskrav(
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class));
-            });
+        .untilAsserted(() -> {
+          verify(javaMailSender, times(2)).send(any(MimeMessage.class));
+          verify(ipSender, times(3))
+              .sendInnsynskrav(
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class));
+        });
 
     // Check that the innsynskrav isn't verified
     response =
@@ -1240,17 +1233,16 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     // Try to send again, now it should fall back to email
     innsynskravSenderService.sendInnsynskravBestilling(innsynskravBestillingId);
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              verify(javaMailSender, times(3)).send(any(MimeMessage.class));
-              verify(ipSender, times(3))
-                  .sendInnsynskrav(
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class));
-            });
+        .untilAsserted(() -> {
+          verify(javaMailSender, times(3)).send(any(MimeMessage.class));
+          verify(ipSender, times(3))
+              .sendInnsynskrav(
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class));
+        });
 
     // Check that the innsynskrav is verified
     response =
@@ -1342,17 +1334,16 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     // Wait for the order confirmation email to the orderer and the eFormidling shipment to the
     // Enhet
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              verify(javaMailSender, times(2)).send(any(MimeMessage.class));
-              verify(ipSender, times(1))
-                  .sendInnsynskrav(
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class),
-                      any(String.class));
-            });
+        .untilAsserted(() -> {
+          verify(javaMailSender, times(2)).send(any(MimeMessage.class));
+          verify(ipSender, times(1))
+              .sendInnsynskrav(
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class),
+                  any(String.class));
+        });
 
     // A wrong secret must be rejected, even though the order is already verified
     response =
@@ -1473,11 +1464,10 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     // the user.
     // Both by email, as eFormidling is not used for this Enhet.
     Awaitility.await()
-        .untilAsserted(
-            () -> {
-              verify(javaMailSender, times(2)).send(any(MimeMessage.class));
-              innsynskravTestService.assertSent(innsynskravBestillingId);
-            });
+        .untilAsserted(() -> {
+          verify(javaMailSender, times(2)).send(any(MimeMessage.class));
+          innsynskravTestService.assertSent(innsynskravBestillingId);
+        });
 
     // Delete the InnsynskravBestilling
     response = delete("/innsynskravBestilling/" + innsynskravBestillingId, token);
@@ -1643,16 +1633,15 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
 
     // Verify that the integrasjonspunkt client was called
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(1))
-                    .sendInnsynskrav(
-                        any(), // Order.xml
-                        any(),
-                        any(),
-                        any(),
-                        any(String.class) // mail content
-                        ));
+        .untilAsserted(() ->
+            verify(ipSender, times(1))
+                .sendInnsynskrav(
+                    any(), // Order.xml
+                    any(),
+                    any(),
+                    any(),
+                    any(String.class) // mail content
+                    ));
 
     // Verify that confirmation email was sent to user, and email to enhetNoEF
     Awaitility.await()
@@ -1755,16 +1744,15 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
 
     // Verify that the integrasjonspunkt client was called
     Awaitility.await()
-        .untilAsserted(
-            () ->
-                verify(ipSender, times(1))
-                    .sendInnsynskrav(
-                        orderCaptor.capture(), // Order.xml
-                        eq(enhetOrderV2DTO.getOrgnummer()), // handteresAv
-                        eq(enhetOrderV2DTO.getOrgnummer()),
-                        eq(enhetOrderV2DTO.getInnsynskravEpost()),
-                        mailCaptor.capture() // mail content
-                        ));
+        .untilAsserted(() ->
+            verify(ipSender, times(1))
+                .sendInnsynskrav(
+                    orderCaptor.capture(), // Order.xml
+                    eq(enhetOrderV2DTO.getOrgnummer()), // handteresAv
+                    eq(enhetOrderV2DTO.getOrgnummer()),
+                    eq(enhetOrderV2DTO.getInnsynskravEpost()),
+                    mailCaptor.capture() // mail content
+                    ));
 
     // Verify contents of order.xml. Replace placeholders with runtime values.
     var actualXml = orderCaptor.getValue();

@@ -162,17 +162,16 @@ public class ElasticsearchReindexScheduler {
         var future = parallelRunner.run(() -> service.index(id, startTime));
 
         futures.add(future);
-        future.whenComplete(
-            (_, exception) -> {
-              futures.remove(future);
-              if (exception != null) {
-                log.error(
-                    "Failed to index document {} in Elasticsearch: {}",
-                    id,
-                    exception.getMessage(),
-                    exception);
-              }
-            });
+        future.whenComplete((_, exception) -> {
+          futures.remove(future);
+          if (exception != null) {
+            log.error(
+                "Failed to index document {} in Elasticsearch: {}",
+                id,
+                exception.getMessage(),
+                exception);
+          }
+        });
       }
 
       try {

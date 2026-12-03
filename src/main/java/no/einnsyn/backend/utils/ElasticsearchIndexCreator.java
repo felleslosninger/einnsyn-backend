@@ -89,9 +89,8 @@ public class ElasticsearchIndexCreator {
       log.info("Updating mappings for {}", aliasName);
       esClient
           .indices()
-          .putMapping(
-              b ->
-                  b.index(aliasName).dynamic(mappings.dynamic()).properties(mappings.properties()));
+          .putMapping(b ->
+              b.index(aliasName).dynamic(mappings.dynamic()).properties(mappings.properties()));
       warnAboutUndeclaredFields(esClient, aliasName, mappings);
     } catch (IOException e) {
       throw new RuntimeException("Failed to update mappings for: " + aliasName, e);
