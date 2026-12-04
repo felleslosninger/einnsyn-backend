@@ -172,6 +172,10 @@ public class JournalpostService extends RegistreringService<Journalpost, Journal
       journalpost = repository.saveAndFlush(journalpost);
     }
 
+    if (dto.getExternalId() != null) {
+      moetesakService.linkJournalpost(journalpost);
+    }
+
     journalpost = addMatrikkelnummerFromDTO(dto, journalpost);
 
     // Update skjerming

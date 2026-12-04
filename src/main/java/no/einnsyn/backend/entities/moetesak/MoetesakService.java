@@ -15,6 +15,7 @@ import no.einnsyn.backend.common.retry.RetryOnWriteConflict;
 import no.einnsyn.backend.entities.base.models.BaseES;
 import no.einnsyn.backend.entities.dokumentbeskrivelse.models.DokumentbeskrivelseDTO;
 import no.einnsyn.backend.entities.dokumentbeskrivelse.models.DokumentbeskrivelseES;
+import no.einnsyn.backend.entities.journalpost.models.Journalpost;
 import no.einnsyn.backend.entities.matrikkelnummer.models.MatrikkelnummerDTO;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeRepository;
 import no.einnsyn.backend.entities.moetemappe.models.ListByMoetemappeParameters;
@@ -117,7 +118,10 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     }
 
     if (dto.getLegacyReferanseTilMoetesak() != null) {
-      moetesak.setJournalpostIri(StringUtils.trimToNull(dto.getLegacyReferanseTilMoetesak()));
+      var legacyReference = StringUtils.trimToNull(dto.getLegacyReferanseTilMoetesak());
+      moetesak.setJournalpostIri(legacyReference);
+      // A journalpost that doesn't exist yet is linked when it is added, by linkJournalpost()
+      moetesak.setJournalpost(journalpostService.find(legacyReference));
     }
 
     // TODO: Remove this when the old API isn't used anymore
@@ -233,6 +237,21 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     moetesak = setSlug(moetesak, slugBase);
 
     return moetesak;
+  }
+
+  /**
+   * Link møtesaker that referenced the journalpost (legacyReferanseTilMoetesak) before it existed.
+   *
+   * @param journalpost the journalpost that was added, or got a new externalId
+   */
+  public void linkJournalpost(Journalpost journalpost) {
+    var externalId = journalpost.getExternalId();
+    if (externalId == null) {
+      return;
+    }
+    for (var moetesak : repository.findByJournalpostIriAndJournalpostIsNull(externalId)) {
+      moetesak.setJournalpost(journalpost);
+    }
   }
 
   @Override
