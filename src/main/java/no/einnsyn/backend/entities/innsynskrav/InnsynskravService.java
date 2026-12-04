@@ -1,5 +1,6 @@
 package no.einnsyn.backend.entities.innsynskrav;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -265,12 +266,37 @@ public class InnsynskravService extends BaseService<Innsynskrav, InnsynskravDTO>
     }
     if (params instanceof ListByEnhetParameters p && p.getEnhetId() != null) {
       var enhet = enhetService.findOrThrow(p.getEnhetId());
+      // Innsynskrav.enhet is the recipient, often an underenhet of the requested Enhet
+      var enhetIds = enhetService.getSubtreeIdList(enhet.getId());
+      var pivotAccessibleAfter = getEnhetListPosition(params);
       return new Paginators<>(
-          (pivot, pageRequest) -> repository.paginateAsc(enhet, pivot, pageRequest),
-          (pivot, pageRequest) -> repository.paginateDesc(enhet, pivot, pageRequest));
+          (pivot, pageRequest) ->
+              pivot == null
+                  ? repository.paginateAsc(enhetIds, pageRequest)
+                  : repository.paginateAsc(enhetIds, pivotAccessibleAfter, pivot, pageRequest),
+          (pivot, pageRequest) ->
+              pivot == null
+                  ? repository.paginateDesc(enhetIds, pageRequest)
+                  : repository.paginateDesc(enhetIds, pivotAccessibleAfter, pivot, pageRequest));
     }
 
     return super.getPaginators(params);
+  }
+
+  /** The cursor row's place in the Enhet list, which is ordered by (accessibleAfter, id). */
+  private Instant getEnhetListPosition(ListParameters params) throws EInnsynException {
+    var startingAfter = params.getStartingAfter();
+    var pivot =
+        startingAfter != null && !startingAfter.isEmpty()
+            ? startingAfter
+            : params.getEndingBefore();
+    if (pivot == null || pivot.isEmpty()) {
+      return null;
+    }
+    return repository
+        .findById(pivot)
+        .orElseThrow(() -> new BadRequestException("Unknown Innsynskrav ID: " + pivot))
+        .getAccessibleAfter();
   }
 
   /**

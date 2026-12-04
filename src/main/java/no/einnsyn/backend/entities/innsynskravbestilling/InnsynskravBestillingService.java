@@ -434,7 +434,13 @@ public class InnsynskravBestillingService
 
     // Verifying an already verified order is a no-op: the side effects below must happen only once
     if (!innsynskravBestilling.isVerified()) {
-      innsynskravBestilling.setVerifiedAt(Instant.now());
+      var verifiedAt = Instant.now();
+      innsynskravBestilling.setVerifiedAt(verifiedAt);
+      // The Enhet list is ordered by accessibleAfter, so a late order lands after rows already
+      // listed instead of behind the Enhet's cursor
+      for (var innsynskrav : innsynskravBestilling.getInnsynskrav()) {
+        innsynskrav.setAccessibleAfter(verifiedAt);
+      }
       repository.saveAndFlush(innsynskravBestilling);
 
       // Ensure Elasticsearch documents (including child innsynskrav docs) are reindexed with the
