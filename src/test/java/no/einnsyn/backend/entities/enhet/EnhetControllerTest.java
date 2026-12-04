@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import no.einnsyn.backend.EinnsynControllerTestBase;
 import no.einnsyn.backend.common.exceptions.models.BadRequestException;
+import no.einnsyn.backend.common.expandablefield.ExpandableField;
 import no.einnsyn.backend.common.responses.models.PaginatedList;
 import no.einnsyn.backend.entities.apikey.models.ApiKeyDTO;
 import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
@@ -654,6 +655,159 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
     deleteInnsynskravFromBestilling(innsynskravBestilling2DTO);
     deleteInnsynskravFromBestilling(innsynskravBestilling3DTO);
     deleteInnsynskravFromBestilling(innsynskravBestilling4DTO);
+  }
+
+  // Each recipient's lateral scan stops at limit + 3 rows, so it truncates with 7 rows per
+  // recipient and limit=2
+  @Test
+  void testEnhetInnsynskravPaginationAcrossRecipients() throws Exception {
+    var response = post("/arkiv", getArkivJSON());
+    var arkivDTO = gson.fromJson(response.getBody(), ArkivDTO.class);
+    response = post("/arkiv/" + arkivDTO.getId() + "/arkivdel", getArkivdelJSON());
+    var arkivdelDTO = gson.fromJson(response.getBody(), ArkivdelDTO.class);
+    var saksmappeJSON = getSaksmappeJSON();
+    var underenhetJournalpostJSON = getJournalpostJSON();
+    underenhetJournalpostJSON.put("administrativEnhet", "UNDER");
+    saksmappeJSON.put(
+        "journalpost", new JSONArray(List.of(getJournalpostJSON(), underenhetJournalpostJSON)));
+    response = post("/arkivdel/" + arkivdelDTO.getId() + "/saksmappe", saksmappeJSON);
+    var saksmappe = gson.fromJson(response.getBody(), SaksmappeDTO.class);
+    var journalpostIds =
+        getJournalpostList(saksmappe.getId()).getItems().stream()
+            .map(JournalpostDTO::getId)
+            .toList();
+    assertEquals(2, journalpostIds.size());
+
+    // Alternate recipients so their IDs interleave
+    var innsynskravJSONList = new ArrayList<JSONObject>();
+    for (var i = 0; i < 14; i++) {
+      innsynskravJSONList.add(getInnsynskravJSON().put("journalpost", journalpostIds.get(i % 2)));
+    }
+    var innsynskravBestillingJSON = getInnsynskravBestillingJSON();
+    innsynskravBestillingJSON.put("innsynskrav", new JSONArray(innsynskravJSONList));
+    response = post("/innsynskravBestilling", innsynskravBestillingJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var innsynskravBestillingDTO =
+        gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
+    try {
+      var secret = innsynskravTestService.getVerificationSecret(innsynskravBestillingDTO.getId());
+      response =
+          patch(
+              "/innsynskravBestilling/" + innsynskravBestillingDTO.getId() + "/verify/" + secret,
+              null);
+      assertEquals(HttpStatus.OK, response.getStatusCode());
+
+      var ascIds =
+          innsynskravBestillingDTO.getInnsynskrav().stream()
+              .map(ExpandableField::getId)
+              .sorted()
+              .toList();
+      assertEquals(14, ascIds.size());
+      var descIds = ascIds.reversed();
+
+      var path = "/enhet/" + journalenhetId + "/innsynskrav?limit=2";
+      assertPagesMatch(path, descIds);
+      assertPagesMatch(path + "&sortOrder=asc", ascIds);
+    } finally {
+      assertEquals(HttpStatus.OK, deleteAdmin("/arkiv/" + arkivDTO.getId()).getStatusCode());
+      assertEquals(
+          HttpStatus.OK,
+          deleteAdmin("/innsynskravBestilling/" + innsynskravBestillingDTO.getId())
+              .getStatusCode());
+      deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
+    }
+  }
+
+  // Clients import with sortOrder=asc&startingAfter=<last imported ID>, so an order verified late
+  // must come after the rows they have already imported
+  @Test
+  void testEnhetInnsynskravVerifiedLateComesAfterCursor() throws Exception {
+    var response = post("/arkiv", getArkivJSON());
+    var arkivDTO = gson.fromJson(response.getBody(), ArkivDTO.class);
+    response = post("/arkiv/" + arkivDTO.getId() + "/arkivdel", getArkivdelJSON());
+    var arkivdelDTO = gson.fromJson(response.getBody(), ArkivdelDTO.class);
+    var saksmappeJSON = getSaksmappeJSON();
+    saksmappeJSON.put("journalpost", new JSONArray(List.of(getJournalpostJSON())));
+    response = post("/arkivdel/" + arkivdelDTO.getId() + "/saksmappe", saksmappeJSON);
+    var saksmappe = gson.fromJson(response.getBody(), SaksmappeDTO.class);
+    var journalpostId = getJournalpostList(saksmappe.getId()).getItems().getFirst().getId();
+
+    var innsynskravBestillingJSON = getInnsynskravBestillingJSON();
+    innsynskravBestillingJSON.put(
+        "innsynskrav",
+        new JSONArray(List.of(getInnsynskravJSON().put("journalpost", journalpostId))));
+    response = post("/innsynskravBestilling", innsynskravBestillingJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var lateBestilling = gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
+    response = post("/innsynskravBestilling", innsynskravBestillingJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var earlyBestilling = gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
+    var lateId = lateBestilling.getInnsynskrav().getFirst().getId();
+    var earlyId = earlyBestilling.getInnsynskrav().getFirst().getId();
+    assertTrue(lateId.compareTo(earlyId) < 0);
+
+    try {
+      var path = "/enhet/" + journalenhetId + "/innsynskrav?sortOrder=asc";
+      verifyInnsynskravBestilling(earlyBestilling);
+      assertEquals(List.of(earlyId), listInnsynskravIds(path));
+
+      verifyInnsynskravBestilling(lateBestilling);
+      assertEquals(List.of(lateId), listInnsynskravIds(path + "&startingAfter=" + earlyId));
+      assertEquals(List.of(earlyId, lateId), listInnsynskravIds(path));
+    } finally {
+      assertEquals(HttpStatus.OK, deleteAdmin("/arkiv/" + arkivDTO.getId()).getStatusCode());
+      for (var bestilling : List.of(lateBestilling, earlyBestilling)) {
+        assertEquals(
+            HttpStatus.OK,
+            deleteAdmin("/innsynskravBestilling/" + bestilling.getId()).getStatusCode());
+        deleteInnsynskravFromBestilling(bestilling);
+      }
+    }
+  }
+
+  private void verifyInnsynskravBestilling(InnsynskravBestillingDTO bestilling) throws Exception {
+    var secret = innsynskravTestService.getVerificationSecret(bestilling.getId());
+    var response =
+        patch("/innsynskravBestilling/" + bestilling.getId() + "/verify/" + secret, null);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+  }
+
+  private List<String> listInnsynskravIds(String path) throws Exception {
+    var response = get(path);
+    assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+    PaginatedList<InnsynskravDTO> list =
+        gson.fromJson(
+            response.getBody(), new TypeToken<PaginatedList<InnsynskravDTO>>() {}.getType());
+    return list.getItems().stream().map(InnsynskravDTO::getId).toList();
+  }
+
+  /**
+   * Follows next links to the last page, then previous links back to the first, and asserts both
+   * walks yield exactly the expected IDs.
+   */
+  private void assertPagesMatch(String path, List<String> expectedIds) throws Exception {
+    var type = new TypeToken<PaginatedList<InnsynskravDTO>>() {}.getType();
+    var forwardIds = new ArrayList<String>();
+    PaginatedList<InnsynskravDTO> page = null;
+    for (var url = path; url != null; url = page.getNext()) {
+      var response = get(url);
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      page = gson.fromJson(response.getBody(), type);
+      assertTrue(page.getItems().size() <= 2);
+      page.getItems().forEach(innsynskrav -> forwardIds.add(innsynskrav.getId()));
+    }
+    assertEquals(expectedIds, forwardIds);
+
+    // Walk back from the last page, prepending each page
+    var backwardIds =
+        new ArrayList<String>(page.getItems().stream().map(InnsynskravDTO::getId).toList());
+    while (page.getPrevious() != null) {
+      var response = get(page.getPrevious());
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+      page = gson.fromJson(response.getBody(), type);
+      backwardIds.addAll(0, page.getItems().stream().map(InnsynskravDTO::getId).toList());
+    }
+    assertEquals(expectedIds, backwardIds);
   }
 
   @Test

@@ -104,9 +104,11 @@ public interface InnsynskravRepository
   Slice<Innsynskrav> paginateDesc(Bruker bruker, String pivot, Pageable pageable);
 
   /**
-   * Sent or verified Innsynskrav to any Enhet in `enhetIds`. Each Enhet gets its own top-N range
-   * scan on (enhet__id, _id), and only those candidates are merged and sorted. The pivot is left
-   * out of the first page so that it is always an index condition, never a COALESCE filter.
+   * Sent or verified Innsynskrav to any Enhet in `enhetIds`, ordered by (accessibleAfter, id).
+   * Verification moves accessibleAfter, so a late order lands after the rows a client has already
+   * paged past. Each Enhet gets its own top-N range scan on (enhet__id, _accessible_after, _id),
+   * and only those candidates are merged and sorted. The pivot is left out of the first page so
+   * that it is always an index condition.
    */
   @Query(
       """
@@ -119,12 +121,12 @@ public interface InnsynskravRepository
           LEFT JOIN i.innsynskravBestilling ib
           WHERE i.enhet = e
           AND (i.sent IS NOT NULL OR ib.verifiedAt IS NOT NULL)
-          ORDER BY i.id ASC
+          ORDER BY i.accessibleAfter ASC, i.id ASC
           LIMIT :#{#pageable.pageSize + 1}
         ) t
         WHERE e.id IN :enhetIds
       )
-      ORDER BY o.id ASC
+      ORDER BY o.accessibleAfter ASC, o.id ASC
       """)
   Slice<Innsynskrav> paginateAsc(List<String> enhetIds, Pageable pageable);
 
@@ -139,15 +141,16 @@ public interface InnsynskravRepository
           LEFT JOIN i.innsynskravBestilling ib
           WHERE i.enhet = e
           AND (i.sent IS NOT NULL OR ib.verifiedAt IS NOT NULL)
-          AND i.id >= :pivot
-          ORDER BY i.id ASC
+          AND (i.accessibleAfter, i.id) >= (:pivotAccessibleAfter, :pivot)
+          ORDER BY i.accessibleAfter ASC, i.id ASC
           LIMIT :#{#pageable.pageSize + 1}
         ) t
         WHERE e.id IN :enhetIds
       )
-      ORDER BY o.id ASC
+      ORDER BY o.accessibleAfter ASC, o.id ASC
       """)
-  Slice<Innsynskrav> paginateAsc(List<String> enhetIds, String pivot, Pageable pageable);
+  Slice<Innsynskrav> paginateAsc(
+      List<String> enhetIds, Instant pivotAccessibleAfter, String pivot, Pageable pageable);
 
   @Query(
       """
@@ -160,12 +163,12 @@ public interface InnsynskravRepository
           LEFT JOIN i.innsynskravBestilling ib
           WHERE i.enhet = e
           AND (i.sent IS NOT NULL OR ib.verifiedAt IS NOT NULL)
-          ORDER BY i.id DESC
+          ORDER BY i.accessibleAfter DESC, i.id DESC
           LIMIT :#{#pageable.pageSize + 1}
         ) t
         WHERE e.id IN :enhetIds
       )
-      ORDER BY o.id DESC
+      ORDER BY o.accessibleAfter DESC, o.id DESC
       """)
   Slice<Innsynskrav> paginateDesc(List<String> enhetIds, Pageable pageable);
 
@@ -180,15 +183,16 @@ public interface InnsynskravRepository
           LEFT JOIN i.innsynskravBestilling ib
           WHERE i.enhet = e
           AND (i.sent IS NOT NULL OR ib.verifiedAt IS NOT NULL)
-          AND i.id <= :pivot
-          ORDER BY i.id DESC
+          AND (i.accessibleAfter, i.id) <= (:pivotAccessibleAfter, :pivot)
+          ORDER BY i.accessibleAfter DESC, i.id DESC
           LIMIT :#{#pageable.pageSize + 1}
         ) t
         WHERE e.id IN :enhetIds
       )
-      ORDER BY o.id DESC
+      ORDER BY o.accessibleAfter DESC, o.id DESC
       """)
-  Slice<Innsynskrav> paginateDesc(List<String> enhetIds, String pivot, Pageable pageable);
+  Slice<Innsynskrav> paginateDesc(
+      List<String> enhetIds, Instant pivotAccessibleAfter, String pivot, Pageable pageable);
 
   @Query(
       value =
