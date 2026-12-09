@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface MoetesakRepository
     extends RegistreringRepository<Moetesak>, IndexableRepository<Moetesak> {
-  List<Moetesak> findByJournalpostIriAndJournalpostIsNull(String journalpostIri);
+  List<Moetesak> findByLegacyJournalpostIriAndJournalpostIsNull(String legacyJournalpostIri);
 
   @Query(
       """

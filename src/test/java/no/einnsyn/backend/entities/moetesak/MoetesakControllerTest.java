@@ -169,6 +169,15 @@ class MoetesakControllerTest extends EinnsynControllerTestBase {
     assertEquals(laterJournalpostDTO.getId(), getLinkedJournalpostId(moetesakId));
     assertEquals(laterJournalpostDTO.getId(), getLinkedJournalpostId(otherMoetesakId));
 
+    // Resending a reference that is stale after an IRI change keeps the link
+    var renameJSON = new JSONObject();
+    renameJSON.put("externalId", "http://example.com/saksframlegg/renamed");
+    response = patch("/journalpost/" + laterJournalpostDTO.getId(), renameJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    response = patch("/moetesak/" + moetesakId, moetesakJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertEquals(laterJournalpostDTO.getId(), getLinkedJournalpostId(moetesakId));
+
     // Deleting a linked journalpost unlinks it
     assertEquals(HttpStatus.OK, delete("/saksmappe/" + saksmappeDTO.getId()).getStatusCode());
     assertNull(getLinkedJournalpostId(moetesakId));

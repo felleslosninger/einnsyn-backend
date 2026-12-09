@@ -2,6 +2,7 @@ package no.einnsyn.backend.entities.moetesak;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -119,9 +120,13 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
 
     if (dto.getLegacyReferanseTilMoetesak() != null) {
       var legacyReference = StringUtils.trimToNull(dto.getLegacyReferanseTilMoetesak());
-      moetesak.setJournalpostIri(legacyReference);
+      // Keep the link while the reference is unchanged, the journalpost's IRI may have changed.
       // A journalpost that doesn't exist yet is linked when it is added, by linkJournalpost()
-      moetesak.setJournalpost(journalpostService.find(legacyReference));
+      if (moetesak.getJournalpost() == null
+          || !Objects.equals(legacyReference, moetesak.getLegacyJournalpostIri())) {
+        moetesak.setJournalpost(journalpostService.find(legacyReference));
+      }
+      moetesak.setLegacyJournalpostIri(legacyReference);
     }
 
     // TODO: Remove this when the old API isn't used anymore
@@ -249,7 +254,7 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     if (externalId == null) {
       return;
     }
-    for (var moetesak : repository.findByJournalpostIriAndJournalpostIsNull(externalId)) {
+    for (var moetesak : repository.findByLegacyJournalpostIriAndJournalpostIsNull(externalId)) {
       moetesak.setJournalpost(journalpost);
     }
   }
@@ -278,7 +283,7 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     dto.setMoetesaksaar(moetesak.getMoetesaksaar());
     dto.setMoetesakssekvensnummer(moetesak.getMoetesakssekvensnummer());
     dto.setVideoLink(moetesak.getVideoLink());
-    dto.setLegacyReferanseTilMoetesak(moetesak.getJournalpostIri());
+    dto.setLegacyReferanseTilMoetesak(moetesak.getLegacyJournalpostIri());
 
     // Get utvalg and administrativEnhet from parent Moetemappe if it exists
     // We only set it on moetesak when the moetesak doesn't have a moetemappe (yet)

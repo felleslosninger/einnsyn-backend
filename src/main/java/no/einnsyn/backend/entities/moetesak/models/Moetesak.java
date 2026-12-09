@@ -153,13 +153,14 @@ public class Moetesak extends Registrering implements Indexable {
   @JoinColumn(name = "møtemappe_id", referencedColumnName = "møtemappe_id")
   private Moetemappe moetemappe;
 
-  // The saksframlegg. Several møtesaker can share one.
+  // The journalpost referenced by legacyReferanseTilMoetesak. Several møtesaker can share one.
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "journalpost__id")
   private Journalpost journalpost;
 
   // legacyReferanseTilMoetesak. Kept when the journalpost isn't found, so it can be linked later.
-  private String journalpostIri;
+  @Column(name = "journalpost_iri")
+  private String legacyJournalpostIri;
 
   @JoinTable(
       name = "møtesaksregistrering_dokumentbeskrivelse",
