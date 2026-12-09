@@ -358,9 +358,15 @@ public class SearchQueryService {
         "møtesakssekvensnummer",
         filterParameters.getMoetesakssekvensnummer());
 
-    // Matches against administrativEnhet or children
+    // Matches against administrativEnhet or children, and Enhets that link to them (such as an
+    // intermunicipal company linked to its owner municipalities)
     if (filterParameters.getAdministrativEnhet() != null) {
       var enhetList = resolveIds(enhetService, "Enhet", filterParameters.getAdministrativEnhet());
+      var linkingEnhetList = enhetService.findIdsLinkingTo(enhetList);
+      if (!linkingEnhetList.isEmpty()) {
+        enhetList = new ArrayList<>(enhetList);
+        enhetList.addAll(linkingEnhetList);
+      }
       addFilter(rootBoolQueryBuilder, "administrativEnhetTransitive", enhetList);
     }
 

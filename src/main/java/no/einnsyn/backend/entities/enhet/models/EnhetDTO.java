@@ -151,6 +151,18 @@ public class EnhetDTO extends BaseDTO {
   @Valid
   protected ExpandableField<EnhetDTO> parent;
 
+  /**
+   * Other units this unit belongs to, outside the organizational hierarchy. Used by units such as
+   * intermunicipal companies to list the municipalities that own them. A search filtered on one of
+   * the linked units also returns documents from this unit. Accepts an Enhet ID or an organization
+   * number, and each unit must already exist. Does not give the linked units any access to this
+   * unit.
+   */
+  @ExpandableObject(
+      service = EnhetService.class,
+      groups = {Insert.class, Update.class})
+  protected List<@Valid ExpandableField<EnhetDTO>> linkedToEnhet;
+
   public enum EnhetstypeEnum {
     @SerializedName("ADMINISTRATIVENHET")
     ADMINISTRATIVENHET("ADMINISTRATIVENHET"),

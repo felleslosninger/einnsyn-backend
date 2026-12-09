@@ -233,4 +233,13 @@ public interface EnhetRepository extends HasSlugRepository<Enhet> {
       boolean verifiedOnly,
       String pivot,
       Pageable pageable);
+
+  @Query(
+      value =
+          "SELECT DISTINCT enhet__id FROM enhet_linked_to_enhet WHERE linked_enhet__id IN :enhetIds",
+      nativeQuery = true)
+  List<String> findIdsLinkingTo(Collection<String> enhetIds);
+
+  @Query("SELECT e FROM Enhet e JOIN e.linkedToEnhet l WHERE l = :enhet")
+  List<Enhet> findLinkingTo(Enhet enhet);
 }

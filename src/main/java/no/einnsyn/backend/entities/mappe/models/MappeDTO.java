@@ -117,13 +117,6 @@ public class MappeDTO extends ArkivBaseDTO {
   protected List<@Valid ExpandableField<MatrikkelnummerDTO>> matrikkelnummer;
 
   /**
-   * Organization numbers (9 digits) of the municipalities this Mappe concerns. Used by publishers
-   * that are not part of a municipality, such as intermunicipal companies, to show which
-   * municipalities the Mappe belongs to. The municipalities do not need to exist in eInnsyn.
-   */
-  protected List<String> gjelderKommune;
-
-  /**
    * The authenticated user's LagretSak for this Mappe, if they have saved it. Only set for
    * logged-in users.
    */

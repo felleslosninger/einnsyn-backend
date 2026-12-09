@@ -17,7 +17,6 @@ import no.einnsyn.backend.entities.moetesak.models.Moetesak;
 import no.einnsyn.backend.entities.registrering.models.Registrering;
 import no.einnsyn.backend.entities.registrering.models.RegistreringDTO;
 import no.einnsyn.backend.entities.registrering.models.RegistreringES;
-import no.einnsyn.backend.utils.GjelderKommuneUtils;
 import no.einnsyn.backend.utils.TimeConverter;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,10 +85,6 @@ public abstract class RegistreringService<O extends Registrering, D extends Regi
 
     if (dto.getBeskrivelse() != null) {
       registrering.setBeskrivelse(dto.getBeskrivelse());
-    }
-
-    if (dto.getGjelderKommune() != null) {
-      registrering.setGjelderKommune(GjelderKommuneUtils.validate(dto.getGjelderKommune()));
     }
 
     // Set publisertDato to now if not set for new objects
@@ -161,7 +156,6 @@ public abstract class RegistreringService<O extends Registrering, D extends Regi
     dto.setOffentligTittel(registrering.getOffentligTittel());
     dto.setOffentligTittelSensitiv(registrering.getOffentligTittelSensitiv());
     dto.setBeskrivelse(registrering.getBeskrivelse());
-    dto.setGjelderKommune(registrering.getGjelderKommune());
     dto.setMatrikkelnummer(
         matrikkelnummerService.maybeExpand(
             registrering.getMatrikkelnummer(), "matrikkelnummer", expandPaths, currentPath));
