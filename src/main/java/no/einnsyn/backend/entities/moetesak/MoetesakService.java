@@ -118,7 +118,12 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
           MoetesakstypeResolver.resolve(dto.getLegacyMoetesakstype()).toString());
     }
 
-    if (dto.getLegacyReferanseTilMoetesak() != null) {
+    if (dto.getJournalpost() != null) {
+      var journalpost = journalpostService.findOrThrow(dto.getJournalpost());
+      moetesak.setJournalpost(journalpost);
+      // The legacy reference must not point at another journalpost
+      moetesak.setLegacyJournalpostIri(journalpost.getLegacyIri());
+    } else if (dto.getLegacyReferanseTilMoetesak() != null) {
       var legacyReference = StringUtils.trimToNull(dto.getLegacyReferanseTilMoetesak());
       // Keep the link while the reference is unchanged, the journalpost's IRI may have changed.
       // A journalpost that doesn't exist yet is linked when it is added, by linkJournalpost()
@@ -284,6 +289,9 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     dto.setMoetesakssekvensnummer(moetesak.getMoetesakssekvensnummer());
     dto.setVideoLink(moetesak.getVideoLink());
     dto.setLegacyReferanseTilMoetesak(moetesak.getLegacyJournalpostIri());
+    dto.setJournalpost(
+        journalpostService.maybeExpand(
+            moetesak.getJournalpost(), "journalpost", paths, currentPath));
 
     // Get utvalg and administrativEnhet from parent Moetemappe if it exists
     // We only set it on moetesak when the moetesak doesn't have a moetemappe (yet)

@@ -26,20 +26,15 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class MoetesakControllerTest extends EinnsynControllerTestBase {
-
-  @Autowired private PlatformTransactionManager transactionManager;
 
   ArkivDTO arkivDTO;
   ArkivdelDTO arkivdelDTO;
@@ -178,17 +173,27 @@ class MoetesakControllerTest extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.OK, response.getStatusCode());
     assertEquals(laterJournalpostDTO.getId(), getLinkedJournalpostId(moetesakId));
 
+    // The journalpost wins over the legacy reference, which is updated to match
+    var linkJSON = new JSONObject();
+    linkJSON.put("journalpost", journalpostDTO.getId());
+    linkJSON.put("legacyReferanseTilMoetesak", "http://example.com/saksframlegg/later");
+    response = patch("/moetesak/" + moetesakId, linkJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var moetesakDTO = gson.fromJson(response.getBody(), MoetesakDTO.class);
+    assertEquals(journalpostDTO.getId(), moetesakDTO.getJournalpost().getId());
+    assertEquals(
+        "http://example.com/saksframlegg/existing", moetesakDTO.getLegacyReferanseTilMoetesak());
+
     // Deleting a linked journalpost unlinks it
     assertEquals(HttpStatus.OK, delete("/saksmappe/" + saksmappeDTO.getId()).getStatusCode());
     assertNull(getLinkedJournalpostId(moetesakId));
   }
 
-  private String getLinkedJournalpostId(String moetesakId) {
-    return new TransactionTemplate(transactionManager)
-        .execute(status -> {
-          var journalpost = moetesakRepository.findById(moetesakId).orElseThrow().getJournalpost();
-          return journalpost != null ? journalpost.getId() : null;
-        });
+  private String getLinkedJournalpostId(String moetesakId) throws Exception {
+    var response = get("/moetesak/" + moetesakId);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var journalpost = gson.fromJson(response.getBody(), MoetesakDTO.class).getJournalpost();
+    return journalpost != null ? journalpost.getId() : null;
   }
 
   @Test
