@@ -130,6 +130,7 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
       // A journalpost that doesn't exist yet is linked when it is added, by linkJournalpost()
       if (moetesak.getJournalpost() == null
           || !Objects.equals(legacyReference, moetesak.getLegacyJournalpostIri())) {
+        lockLegacyJournalpostIri(legacyReference);
         moetesak.setJournalpost(journalpostService.find(legacyReference));
       }
       moetesak.setLegacyJournalpostIri(legacyReference);
@@ -260,6 +261,7 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     if (externalId == null) {
       return;
     }
+    lockLegacyJournalpostIri(externalId);
     var moetesakList = repository.findByLegacyJournalpostIriAndJournalpostIsNull(externalId);
     if (moetesakList.isEmpty()) {
       return;
@@ -272,6 +274,13 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
       journalpost.setMoetesak(new ArrayList<>());
     }
     journalpost.getMoetesak().addAll(moetesakList);
+  }
+
+  // A Journalpost and a Møtesak referring to it, imported concurrently, would miss each other
+  private void lockLegacyJournalpostIri(String legacyJournalpostIri) {
+    if (legacyJournalpostIri != null) {
+      lock("legacyJournalpostIri:" + legacyJournalpostIri);
+    }
   }
 
   @Override
