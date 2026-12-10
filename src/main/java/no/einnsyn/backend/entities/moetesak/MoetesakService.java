@@ -1,6 +1,7 @@
 package no.einnsyn.backend.entities.moetesak;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -259,9 +260,18 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     if (externalId == null) {
       return;
     }
-    for (var moetesak : repository.findByLegacyJournalpostIriAndJournalpostIsNull(externalId)) {
+    var moetesakList = repository.findByLegacyJournalpostIriAndJournalpostIsNull(externalId);
+    if (moetesakList.isEmpty()) {
+      return;
+    }
+    for (var moetesak : moetesakList) {
       moetesak.setJournalpost(journalpost);
     }
+    // The response is built from this entity, so keep the inverse side in sync
+    if (journalpost.getMoetesak() == null) {
+      journalpost.setMoetesak(new ArrayList<>());
+    }
+    journalpost.getMoetesak().addAll(moetesakList);
   }
 
   @Override
