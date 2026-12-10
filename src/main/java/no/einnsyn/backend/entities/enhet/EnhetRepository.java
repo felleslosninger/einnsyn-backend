@@ -242,4 +242,7 @@ public interface EnhetRepository extends HasSlugRepository<Enhet> {
 
   @Query("SELECT e FROM Enhet e JOIN e.linkedToEnhet l WHERE l = :enhet")
   List<Enhet> findLinkingTo(Enhet enhet);
+
+  @Query("SELECT DISTINCT l FROM Enhet e JOIN e.linkedToEnhet l WHERE e.id IN :enhetIds")
+  List<Enhet> findLinkedFrom(Collection<String> enhetIds);
 }

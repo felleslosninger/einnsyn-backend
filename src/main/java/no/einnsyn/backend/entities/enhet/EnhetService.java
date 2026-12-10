@@ -495,6 +495,20 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
     return repository.findIdsLinkingTo(enhetIds);
   }
 
+  /**
+   * Find the Enhets that any of the given Enhets link to through linkedToEnhet.
+   *
+   * @param enhetIds the linking Enhets
+   * @return the Enhets they link to
+   */
+  @Transactional(readOnly = true)
+  public List<Enhet> findLinkedFrom(Collection<String> enhetIds) {
+    if (enhetIds == null || enhetIds.isEmpty()) {
+      return List.of();
+    }
+    return repository.findLinkedFrom(enhetIds);
+  }
+
   /** Find hidden Enhet objects. */
   @Transactional(readOnly = true)
   public List<Enhet> findHidden() throws EInnsynException {
