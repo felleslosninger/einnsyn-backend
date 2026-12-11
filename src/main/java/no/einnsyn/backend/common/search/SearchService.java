@@ -7,6 +7,7 @@ import co.elastic.clients.elasticsearch._types.SearchType;
 import co.elastic.clients.elasticsearch._types.SortMode;
 import co.elastic.clients.elasticsearch._types.SortOptions;
 import co.elastic.clients.elasticsearch._types.SortOrder;
+import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.FunctionBoostMode;
 import co.elastic.clients.elasticsearch._types.query_dsl.FunctionScore;
 import co.elastic.clients.elasticsearch._types.query_dsl.FunctionScoreQuery;
@@ -31,6 +32,7 @@ import no.einnsyn.backend.common.exceptions.models.InternalServerErrorException;
 import no.einnsyn.backend.common.queryparameters.models.GetParameters;
 import no.einnsyn.backend.common.responses.models.PaginatedList;
 import no.einnsyn.backend.common.search.models.SearchParameters;
+import no.einnsyn.backend.entities.base.BaseService;
 import no.einnsyn.backend.entities.base.models.BaseDTO;
 import no.einnsyn.backend.entities.journalpost.JournalpostService;
 import no.einnsyn.backend.entities.journalpost.models.Journalpost;
@@ -124,8 +126,8 @@ public class SearchService {
    */
   @Transactional(readOnly = true)
   public PaginatedList<BaseDTO> search(SearchParameters searchParams) throws EInnsynException {
-    var esSearchRequest = getSearchRequest(searchParams);
     try {
+      var esSearchRequest = getSearchRequest(searchParams);
       log.debug("search() request: {}", esSearchRequest.toString());
       var esResponse = esClient.search(esSearchRequest, Void.class);
       log.debug("search() response: {}", esResponse.toString());
@@ -267,7 +269,8 @@ public class SearchService {
     }
   }
 
-  SearchRequest getSearchRequest(SearchParameters searchParams) throws EInnsynException {
+  SearchRequest getSearchRequest(SearchParameters searchParams)
+      throws EInnsynException, IOException {
     var sortBy = searchParams.getSortBy() != null ? searchParams.getSortBy() : SORT_BY_SCORE;
     var sortByScore = isSortByScore(searchParams);
     var boolQuery = searchQueryService.getQueryBuilder(searchParams).build();
@@ -285,23 +288,11 @@ public class SearchService {
     // Add the query to our search source
     searchRequestBuilder.query(query);
 
-    // Sort the results by searchParams.sortBy and searchParams.sortDirection
-    var sortOrder = searchParams.getSortOrder();
-
     // If the request doesn't include a scoring query, sorting by score is meaningless (all docs
     // will get the same score). Fall back to publisertDato so results are ordered chronologically
     // rather than grouped by entity type (which happens with id sort due to entity prefixes).
     if (SORT_BY_SCORE.equals(sortBy) && !sortByScore) {
       sortBy = "publisertDato";
-    }
-
-    // Ensure correct sort order
-    if (SORT_BY_SCORE.equals(sortBy)) {
-      // Add preference hash to hit the same shard
-      searchRequestBuilder.preference(hashQuery(query));
-      if ("dfs_query_then_fetch".equals(defaultSearchType)) {
-        searchRequestBuilder.searchType(SearchType.DfsQueryThenFetch);
-      }
     }
 
     // Limit the number of results
@@ -310,36 +301,20 @@ public class SearchService {
     searchRequestBuilder.size(size + 1);
     searchRequestBuilder.index(elasticsearchIndex);
 
-    // Add searchAfter for pagination
+    // Add searchAfter for pagination. Elasticsearch only supports searchAfter, so endingBefore
+    // runs the query in reverse, and the result is reversed again when returned.
     var startingAfter = searchParams.getStartingAfter();
     var endingBefore = searchParams.getEndingBefore();
-    if (startingAfter != null) {
-      var fieldValueList = toCursorFieldValues("startingAfter", sortBy, startingAfter);
-      searchRequestBuilder.searchAfter(fieldValueList);
+    var reversed = startingAfter == null && endingBefore != null;
+    var cursor = reversed ? endingBefore : startingAfter;
+    if (cursor != null) {
+      searchRequestBuilder.searchAfter(
+          cursor.size() == 1
+              ? getAnchorSortValues(searchParams, query, sortBy, cursor.getFirst())
+              : toCursorFieldValues(reversed ? "endingBefore" : "startingAfter", sortBy, cursor));
     }
 
-    // We need to reverse the list in order to get endingBefore. Elasticsearch only supports
-    // searchAfter
-    var reversed = false;
-    if (endingBefore != null && startingAfter == null) {
-      var fieldValueList = toCursorFieldValues("endingBefore", sortBy, endingBefore);
-      searchRequestBuilder.searchAfter(fieldValueList);
-      // Reverse sort order (the reverse it again when returning the result)
-      reversed = true;
-      if ("desc".equalsIgnoreCase(sortOrder)) {
-        sortOrder = "asc";
-      } else {
-        sortOrder = "desc";
-      }
-    }
-
-    // Documents without the sort field go last in the requested order. The reversed query used for
-    // endingBefore must be the exact inverse, so there they go first.
-    var missing = reversed ? "_first" : "_last";
-    // It must also sort on the same value of a field that holds several.
-    var mode = SortByMapper.resolveMode(sortBy);
-    searchRequestBuilder.sort(getSortOptions(sortBy, sortOrder, missing, mode));
-    searchRequestBuilder.sort(getSortOptions("id", sortOrder, missing, null));
+    addSort(searchRequestBuilder, query, sortBy, searchParams.getSortOrder(), reversed);
 
     // We only need the ID of each match, so don't fetch sources
     searchRequestBuilder.source(b -> b.fetch(false));
@@ -351,9 +326,117 @@ public class SearchService {
   }
 
   /**
-   * Convert a pagination cursor to a list of Elasticsearch field values. A cursor is a list of
-   * exactly two values, the value of the sortBy property and the unique id. The size is enforced by
-   * bean validation on {@link SearchParameters}.
+   * Sorts by sortBy, then by id. The anchor lookup sorts with this too, so the sort values it finds
+   * are the ones the search itself compares.
+   *
+   * @param builder the search request builder
+   * @param query the request's query, used to pin the shard copies when sorting by score
+   * @param sortBy the property to sort by
+   * @param sortOrder the requested sort order
+   * @param reversed whether to sort in the opposite order, for endingBefore
+   */
+  private void addSort(
+      SearchRequest.Builder builder,
+      Query query,
+      String sortBy,
+      String sortOrder,
+      boolean reversed) {
+    // Add preference hash to hit the same shard
+    if (SORT_BY_SCORE.equals(sortBy)) {
+      builder.preference(hashQuery(query));
+      if ("dfs_query_then_fetch".equals(defaultSearchType)) {
+        builder.searchType(SearchType.DfsQueryThenFetch);
+      }
+    }
+
+    if (reversed) {
+      sortOrder = "desc".equalsIgnoreCase(sortOrder) ? "asc" : "desc";
+    }
+
+    // Documents without the sort field go last in the requested order. The reversed query used for
+    // endingBefore must be the exact inverse, so there they go first.
+    var missing = reversed ? "_first" : "_last";
+    // It must also sort on the same value of a field that holds several.
+    var mode = SortByMapper.resolveMode(sortBy);
+    builder.sort(getSortOptions(sortBy, sortOrder, missing, mode));
+    builder.sort(getSortOptions("id", sortOrder, missing, null));
+  }
+
+  /**
+   * Looks up the sort values of an anchor, a cursor given as the id or slug of a single document.
+   * The lookup runs the request's own query, so a document that is unknown, hidden from the caller
+   * or outside the filters is not found, and the three can't be told apart.
+   *
+   * @param searchParams the search parameters
+   * @param query the request's query
+   * @param sortBy the property the result set is sorted by
+   * @param anchor the id or slug of the document
+   * @return the anchor's sort values, to use in searchAfter
+   * @throws EInnsynException if the anchor is not found
+   * @throws IOException if Elasticsearch can't be reached
+   */
+  private List<FieldValue> getAnchorSortValues(
+      SearchParameters searchParams, Query query, String sortBy, String anchor)
+      throws EInnsynException, IOException {
+    var id = resolveAnchorId(anchor, searchParams.getEntity());
+    if (id == null) {
+      throw new BadRequestException("Anchor not found: " + anchor);
+    }
+
+    // A filter, so the anchor gets the same score as in the search itself
+    var anchorQuery =
+        BoolQuery.of(b -> b.must(query).filter(f -> f.term(t -> t.field("id").value(id))))
+            ._toQuery();
+    var builder =
+        new SearchRequest.Builder()
+            .index(elasticsearchIndex)
+            .query(anchorQuery)
+            .size(1)
+            .source(s -> s.fetch(false))
+            .trackTotalHits(t -> t.enabled(false));
+    // The sort values as the forward query sees them, for endingBefore too
+    addSort(builder, query, sortBy, searchParams.getSortOrder(), false);
+
+    var hits = esClient.search(builder.build(), Void.class).hits().hits();
+    if (hits.isEmpty()) {
+      throw new BadRequestException("Anchor not found: " + anchor);
+    }
+    return hits.getFirst().sort();
+  }
+
+  /**
+   * Resolves an anchor to a document id. A slug doesn't tell which entity it belongs to, so it is
+   * looked up for each entity the request is filtered by, or for every searchable entity.
+   *
+   * @param anchor the id or slug of a document
+   * @param entities the request's entity filter, or null
+   * @return the document id, or null if no entity has the slug
+   */
+  private String resolveAnchorId(String anchor, List<String> entities) {
+    var anchorEntity = IdUtils.resolveEntity(anchor);
+    if (anchorEntity != null && SearchQueryService.allowedEntities.contains(anchorEntity)) {
+      return anchor;
+    }
+    for (var entity : entities != null ? entities : SearchQueryService.allowedEntities) {
+      BaseService<?, ?> service =
+          switch (entity) {
+            case "Journalpost" -> journalpostService;
+            case "Saksmappe" -> saksmappeService;
+            case "Moetemappe" -> moetemappeService;
+            case "Moetesak" -> moetesakService;
+            default -> null;
+          };
+      var id = service != null ? service.resolveId(anchor) : null;
+      if (id != null) {
+        return id;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Convert a pagination cursor of two values, the value of the sortBy property and the unique id,
+   * to a list of Elasticsearch field values.
    *
    * @param name the name of the query parameter, used in the error message
    * @param sortBy the property the result set is sorted by

@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.stream.Stream;
 import net.minidev.json.JSONArray;
 import no.einnsyn.backend.EinnsynControllerTestBase;
 import no.einnsyn.backend.common.responses.models.PaginatedList;
+import no.einnsyn.backend.common.search.models.SearchParameters;
 import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
 import no.einnsyn.backend.entities.arkivdel.models.ArkivdelDTO;
 import no.einnsyn.backend.entities.base.models.BaseDTO;
@@ -418,23 +420,122 @@ class SearchPaginationTest extends EinnsynControllerTestBase {
   }
 
   /**
-   * A cursor consists of two values, the sortBy value and the unique id. A malformed cursor is a
+   * A cursor holds at most two values, the sortBy value and the unique id. A malformed cursor is a
    * bad request, and should not result in an internal server error.
    */
   @Test
   void testMalformedCursorReturnsBadRequest() throws Exception {
-    var response = get("/search?sortBy=id&startingAfter=onlyOneValue");
-    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-
-    response = get("/search?sortBy=id&endingBefore=onlyOneValue");
-    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-
-    response = get("/search?sortBy=id&startingAfter=one&startingAfter=two&startingAfter=three");
+    var response = get("/search?sortBy=id&startingAfter=one&startingAfter=two&startingAfter=three");
     assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
 
     // A well-formed cursor is still accepted
     response = get("/search?sortBy=id&startingAfter=aValue&startingAfter=anId");
     assertEquals(HttpStatus.OK, response.getStatusCode());
+  }
+
+  static Stream<String> anchorParameters() {
+    var sorted =
+        Stream.of(SearchParameters.SortByEnum.values())
+            .flatMap(sortBy ->
+                Stream.of("desc", "asc").map(order -> "sortBy=" + sortBy + "&sortOrder=" + order));
+    // Without a query, score falls back to publisertDato
+    var scored =
+        Stream.of("desc", "asc")
+            .map(order -> "sortBy=score&sortOrder=" + order + "&query=Alpha|Beta|Journalpost");
+    return Stream.concat(sorted, scored);
+  }
+
+  /**
+   * A cursor of a single value is an anchor, the id of a document. The pages right before and right
+   * after it are its neighbours in the full list. Most sort fields are missing from some documents,
+   * so anchors without a sort value are covered too.
+   */
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("anchorParameters")
+  void testAnchorPagesAreNeighbours(String params) throws Exception {
+    var response = get("/search?limit=100&" + params);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    PaginatedList<BaseDTO> all = gson.fromJson(response.getBody(), jptype);
+    assertNull(all.getNext());
+    var ids = all.getItems().stream().map(BaseDTO::getId).toList();
+    assertTrue(ids.size() >= 5, "Expected at least 5 items, got " + ids.size());
+
+    var last = ids.size() - 1;
+    for (var i : List.of(0, 1, last / 2, last)) {
+      var anchor = ids.get(i);
+      assertEquals(
+          ids.subList(Math.max(0, i - 3), i),
+          getIds("/search?limit=3&endingBefore=" + anchor + "&" + params),
+          "endingBefore=" + anchor);
+      assertEquals(
+          ids.subList(i + 1, Math.min(ids.size(), i + 4)),
+          getIds("/search?limit=3&startingAfter=" + anchor + "&" + params),
+          "startingAfter=" + anchor);
+    }
+  }
+
+  /**
+   * A slug doesn't say which entity it belongs to. It is resolved by the entity filter, or else by
+   * trying every searchable entity.
+   */
+  @Test
+  void testAnchorSlug() throws Exception {
+    var slug = journalpostAlphaDTO.getSlug();
+    assertNotNull(slug);
+    var url =
+        "/search?entity=Journalpost&saksmappe="
+            + saksmappeAlphaDTO.getId()
+            + "&sortBy=journalpostnummer&sortOrder=asc";
+    assertEquals(List.of(journalpostBetaDTO.getId()), getIds(url + "&startingAfter=" + slug));
+    assertEquals(List.of(), getIds(url + "&endingBefore=" + slug));
+
+    slug = moetemappeDeltaDTO.getSlug();
+    assertNotNull(slug);
+    url = "/search?sortBy=moetedato&sortOrder=asc";
+    assertEquals(
+        List.of(moetemappeEpsilonDTO.getId()), getIds(url + "&limit=1&startingAfter=" + slug));
+  }
+
+  /**
+   * An anchor the search doesn't match is a bad request, with no hint of whether it is unknown,
+   * hidden from the caller, or outside the filters.
+   */
+  @Test
+  void testAnchorNotFound() throws Exception {
+    var url =
+        "/search?entity=Journalpost&saksmappe=" + saksmappeAlphaDTO.getId() + "&sortBy=tittel";
+
+    // Unknown
+    assertEquals(HttpStatus.BAD_REQUEST, get(url + "&startingAfter=jp_unknown").getStatusCode());
+    assertEquals(HttpStatus.BAD_REQUEST, get(url + "&endingBefore=no-such-slug").getStatusCode());
+
+    // Outside the filters
+    assertEquals(
+        HttpStatus.BAD_REQUEST,
+        get(url + "&startingAfter=" + journalpostGammaDTO.getId()).getStatusCode());
+
+    // Unpublished, visible only to its own Enhet
+    var journalpostJSON = getJournalpostJSON();
+    journalpostJSON.put("accessibleAfter", Instant.now().plusSeconds(600));
+    var response =
+        post("/saksmappe/" + saksmappeAlphaDTO.getId() + "/journalpost", journalpostJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var unpublishedId = gson.fromJson(response.getBody(), JournalpostDTO.class).getId();
+    try {
+      esClient.indices().refresh(r -> r.index(elasticsearchIndex));
+      assertEquals(HttpStatus.OK, get(url + "&startingAfter=" + unpublishedId).getStatusCode());
+      assertEquals(
+          HttpStatus.BAD_REQUEST, getAnon(url + "&startingAfter=" + unpublishedId).getStatusCode());
+    } finally {
+      delete("/journalpost/" + unpublishedId);
+    }
+  }
+
+  private List<String> getIds(String url) throws Exception {
+    var response = get(url);
+    assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+    PaginatedList<BaseDTO> page = gson.fromJson(response.getBody(), jptype);
+    return page.getItems().stream().map(BaseDTO::getId).toList();
   }
 
   /**
