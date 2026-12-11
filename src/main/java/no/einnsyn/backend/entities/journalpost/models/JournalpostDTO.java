@@ -115,7 +115,7 @@ public class JournalpostDTO extends RegistreringDTO {
   @Null(groups = {Insert.class, Update.class})
   protected List<@Valid ExpandableField<InnsynskravDTO>> innsynskrav;
 
-  /** The meeting cases that refer to this record, typically as their saksframlegg. */
+  /** Meeting cases that refer to this record, typically as their saksframlegg. */
   @ExpandableObject(
       service = MoetesakService.class,
       groups = {Insert.class, Update.class})
