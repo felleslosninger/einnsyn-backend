@@ -184,11 +184,23 @@ class LinkedToEnhetTest extends EinnsynControllerTestBase {
     assertTrue(searchIds(kommuneA.getOrgnummer()).contains(journalpostDTO.getId()));
     assertFalse(searchIds(kommuneB.getId()).contains(journalpostDTO.getId()));
 
+    // Excluding kommuneA removes exactly what filtering on it matches, also from the linking Enhet
+    assertFalse(excludeIds(kommuneA.getId()).contains(journalpostDTO.getId()));
+    assertTrue(excludeIds(kommuneB.getId()).contains(journalpostDTO.getId()));
+
     assertEquals(HttpStatus.OK, deleteAdmin("/arkiv/" + arkivDTO.getId()).getStatusCode());
   }
 
   private List<String> searchIds(String administrativEnhet) throws Exception {
-    var response = get("/search?administrativEnhet=" + administrativEnhet);
+    return searchIdsFor("/search?administrativEnhet=" + administrativEnhet);
+  }
+
+  private List<String> excludeIds(String excludeAdministrativEnhet) throws Exception {
+    return searchIdsFor("/search?limit=100&excludeAdministrativEnhet=" + excludeAdministrativEnhet);
+  }
+
+  private List<String> searchIdsFor(String url) throws Exception {
+    var response = get(url);
     assertEquals(HttpStatus.OK, response.getStatusCode());
     PaginatedList<BaseDTO> result = gson.fromJson(response.getBody(), searchType);
     return result.getItems().stream().map(BaseDTO::getId).toList();
