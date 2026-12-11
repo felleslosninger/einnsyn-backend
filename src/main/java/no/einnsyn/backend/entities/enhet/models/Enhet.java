@@ -6,6 +6,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -78,6 +80,14 @@ public class Enhet extends Base implements HasSlug {
   @ManyToOne
   @JoinColumn(name = "handteres_av_id", referencedColumnName = "id")
   private Enhet handteresAv;
+
+  // Enhets this Enhet belongs to outside the parent hierarchy, e.g. the owners of an IKS
+  @ManyToMany(fetch = FetchType.LAZY)
+  @JoinTable(
+      name = "enhet_linked_to_enhet",
+      joinColumns = @JoinColumn(name = "enhet__id"),
+      inverseJoinColumns = @JoinColumn(name = "linked_enhet__id"))
+  private List<Enhet> linkedToEnhet;
 
   private boolean eFormidling;
 

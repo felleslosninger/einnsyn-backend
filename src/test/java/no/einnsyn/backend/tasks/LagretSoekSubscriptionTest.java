@@ -1,6 +1,7 @@
 package no.einnsyn.backend.tasks;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
@@ -12,6 +13,8 @@ import jakarta.mail.internet.MimeMessage;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -23,6 +26,7 @@ import no.einnsyn.backend.authentication.bruker.models.TokenResponse;
 import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
 import no.einnsyn.backend.entities.arkivdel.models.ArkivdelDTO;
 import no.einnsyn.backend.entities.bruker.models.BrukerDTO;
+import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
 import no.einnsyn.backend.entities.lagretsoek.models.LagretSoekDTO;
 import no.einnsyn.backend.entities.moetemappe.models.MoetemappeDTO;
 import no.einnsyn.backend.entities.saksmappe.models.SaksmappeDTO;
@@ -575,5 +579,211 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.OK, response.getStatusCode());
     response = delete("/lagretSoek/" + lagretSoekId, accessToken);
     assertEquals(HttpStatus.OK, response.getStatusCode());
+  }
+
+  private EnhetDTO createVerifiedKommune() throws Exception {
+    var enhetJSON = getEnhetJSON();
+    enhetJSON.put("parent", rootEnhetId);
+    enhetJSON.put("verified", true);
+    var response = postAdmin("/enhet", enhetJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    return gson.fromJson(response.getBody(), EnhetDTO.class);
+  }
+
+  /** Link journalenhet, where the test documents are created, like an IKS to its owners. */
+  private void linkJournalenhet(String... linkedIds) throws Exception {
+    var response =
+        patchAdmin(
+            "/enhet/" + journalenhetId,
+            new JSONObject().put("linkedToEnhet", new JSONArray(List.of(linkedIds))));
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    resetEs();
+  }
+
+  private String createSaksmappeFoo() throws Exception {
+    var saksmappeJSON = getSaksmappeJSON();
+    saksmappeJSON.put("offentligTittel", "foo");
+    saksmappeJSON.put("offentligTittelSensitiv", "foo");
+    var response = post("/arkivdel/" + arkivdelDTO.getId() + "/saksmappe", saksmappeJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    Awaitility.await().untilAsserted(() -> verify(esClient, atLeast(1)).index(any(Function.class)));
+    resetEs();
+    return gson.fromJson(response.getBody(), SaksmappeDTO.class).getId();
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void testLagretSoekOnLinkedEnhetMatchesDocumentsFromLinkingEnhet() throws Exception {
+    var kommune = createVerifiedKommune();
+    var saksmappeIds = new ArrayList<String>();
+    String lagretSoekId = null;
+    try {
+      // A LagretSoek on the municipality, saved before journalenhet links to it
+      var lagretSoekJSON = getLagretSoekJSON();
+      lagretSoekJSON
+          .getJSONObject("searchParameters")
+          .put("administrativEnhet", new JSONArray(List.of(kommune.getId())));
+      var response =
+          post("/bruker/" + brukerDTO.getId() + "/lagretSoek", lagretSoekJSON, accessToken);
+      assertEquals(HttpStatus.CREATED, response.getStatusCode());
+      lagretSoekId = gson.fromJson(response.getBody(), LagretSoekDTO.class).getId();
+      Awaitility.await()
+          .untilAsserted(() -> verify(esClient, atLeast(1)).index(any(Function.class)));
+      resetEs();
+      esClient.indices().refresh(r -> r.index(percolatorIndex));
+
+      // Not linked yet: no hit
+      saksmappeIds.add(createSaksmappeFoo());
+      assertEquals(0, taskTestService.getLagretSoekHitCount(lagretSoekId));
+
+      // Linked: documents from journalenhet match the LagretSoek on the municipality
+      linkJournalenhet(kommune.getId());
+      saksmappeIds.add(createSaksmappeFoo());
+      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+
+      // Unlinked again: no new hit
+      linkJournalenhet();
+      saksmappeIds.add(createSaksmappeFoo());
+      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+    } finally {
+      linkJournalenhet();
+      for (var saksmappeId : saksmappeIds) {
+        delete("/saksmappe/" + saksmappeId);
+      }
+      if (lagretSoekId != null) {
+        delete("/lagretSoek/" + lagretSoekId, accessToken);
+      }
+      deleteAdmin("/enhet/" + kommune.getId());
+    }
+  }
+
+  private String saveLagretSoek(String parameter, String enhetId) throws Exception {
+    var lagretSoekJSON = getLagretSoekJSON();
+    lagretSoekJSON
+        .getJSONObject("searchParameters")
+        .put(parameter, new JSONArray(List.of(enhetId)));
+    var response =
+        post("/bruker/" + brukerDTO.getId() + "/lagretSoek", lagretSoekJSON, accessToken);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    Awaitility.await().untilAsserted(() -> verify(esClient, atLeast(1)).index(any(Function.class)));
+    resetEs();
+    esClient.indices().refresh(r -> r.index(percolatorIndex));
+    return gson.fromJson(response.getBody(), LagretSoekDTO.class).getId();
+  }
+
+  /**
+   * The links are not stored in the percolator query. A LagretSoek saved while the link exists
+   * stops matching once the link is removed.
+   */
+  @SuppressWarnings("unchecked")
+  @Test
+  void testLagretSoekSavedWhileLinkedFollowsRemovedLink() throws Exception {
+    var kommune = createVerifiedKommune();
+    var saksmappeIds = new ArrayList<String>();
+    String lagretSoekId = null;
+    try {
+      linkJournalenhet(kommune.getId());
+      lagretSoekId = saveLagretSoek("administrativEnhet", kommune.getId());
+
+      saksmappeIds.add(createSaksmappeFoo());
+      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+
+      // Unlinked: no new hit, although the LagretSoek was saved while linked
+      linkJournalenhet();
+      saksmappeIds.add(createSaksmappeFoo());
+      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+    } finally {
+      linkJournalenhet();
+      for (var saksmappeId : saksmappeIds) {
+        delete("/saksmappe/" + saksmappeId);
+      }
+      if (lagretSoekId != null) {
+        delete("/lagretSoek/" + lagretSoekId, accessToken);
+      }
+      deleteAdmin("/enhet/" + kommune.getId());
+    }
+  }
+
+  /**
+   * A LagretSoek that excludes a municipality does not match documents from an Enhet linked to it,
+   * just as a search with the same exclusion does not return them.
+   */
+  @SuppressWarnings("unchecked")
+  @Test
+  void testLagretSoekExcludingLinkedEnhetSkipsDocumentsFromLinkingEnhet() throws Exception {
+    var kommune = createVerifiedKommune();
+    var saksmappeIds = new ArrayList<String>();
+    String lagretSoekId = null;
+    try {
+      lagretSoekId = saveLagretSoek("excludeAdministrativEnhet", kommune.getId());
+
+      // Not linked: matches
+      saksmappeIds.add(createSaksmappeFoo());
+      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+
+      // Linked: excluded, both here and in a search
+      linkJournalenhet(kommune.getId());
+      var saksmappeId = createSaksmappeFoo();
+      saksmappeIds.add(saksmappeId);
+      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+      esClient.indices().refresh(r -> r.index(elasticsearchIndex));
+      var response = get("/search?limit=100&excludeAdministrativEnhet=" + kommune.getId());
+      assertEquals(HttpStatus.OK, response.getStatusCode());
+      assertFalse(response.getBody().contains(saksmappeId));
+    } finally {
+      linkJournalenhet();
+      for (var saksmappeId : saksmappeIds) {
+        delete("/saksmappe/" + saksmappeId);
+      }
+      if (lagretSoekId != null) {
+        delete("/lagretSoek/" + lagretSoekId, accessToken);
+      }
+      deleteAdmin("/enhet/" + kommune.getId());
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void testLegacyLagretSoekOnLinkedEnhetMatchesDocumentsFromLinkingEnhet() throws Exception {
+    var kommune = createVerifiedKommune();
+    var kommuneIri = enhetRepository.findById(kommune.getId()).orElseThrow().getIri();
+    var saksmappeIds = new ArrayList<String>();
+    String lagretSoekId = null;
+    try {
+      var response =
+          post("/bruker/" + brukerDTO.getId() + "/lagretSoek", getLagretSoekJSON(), accessToken);
+      assertEquals(HttpStatus.CREATED, response.getStatusCode());
+      lagretSoekId = gson.fromJson(response.getBody(), LagretSoekDTO.class).getId();
+      Awaitility.await()
+          .untilAsserted(() -> verify(esClient, atLeast(1)).index(any(Function.class)));
+
+      // Replace the percolator query with one like the old API saves: a term on the IRI of the
+      // municipality in arkivskaperTransitive
+      var id = lagretSoekId;
+      esClient.index(i ->
+          i.index(percolatorIndex)
+              .id(id)
+              .document(
+                  Map.of(
+                      "abonnement_type",
+                      "søk",
+                      "query",
+                      Map.of("term", Map.of("arkivskaperTransitive", kommuneIri)))));
+      esClient.indices().refresh(r -> r.index(percolatorIndex));
+      resetEs();
+
+      linkJournalenhet(kommune.getId());
+      saksmappeIds.add(createSaksmappeFoo());
+      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+    } finally {
+      linkJournalenhet();
+      for (var saksmappeId : saksmappeIds) {
+        delete("/saksmappe/" + saksmappeId);
+      }
+      if (lagretSoekId != null) {
+        delete("/lagretSoek/" + lagretSoekId, accessToken);
+      }
+      deleteAdmin("/enhet/" + kommune.getId());
+    }
   }
 }

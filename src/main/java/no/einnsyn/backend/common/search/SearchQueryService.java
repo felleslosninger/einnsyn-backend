@@ -149,6 +149,22 @@ public class SearchQueryService {
   }
 
   /**
+   * Add the Enhets that link to any of the given Enhets through linkedToEnhet.
+   *
+   * @param enhetIds the linked Enhets
+   * @return the given Enhets followed by the Enhets that link to them
+   */
+  private List<String> withLinkingEnhets(List<String> enhetIds) {
+    var linkingEnhetIds = enhetService.findIdsLinkingTo(enhetIds);
+    if (linkingEnhetIds.isEmpty()) {
+      return enhetIds;
+    }
+    var result = new ArrayList<>(enhetIds);
+    result.addAll(linkingEnhetIds);
+    return result;
+  }
+
+  /**
    * Adds a filter to the bool query.
    *
    * @param bqb the bool query builder
@@ -222,6 +238,23 @@ public class SearchQueryService {
    * @throws EInnsynException if an error occurs
    */
   public BoolQuery.Builder getQueryBuilder(FilterParameters filterParameters, boolean uncensored)
+      throws EInnsynException {
+    return getQueryBuilder(filterParameters, uncensored, true);
+  }
+
+  /**
+   * Build a ES Query from the given search parameters.
+   *
+   * @param filterParameters the filter parameters
+   * @param uncensored whether to exclude sensitive fields or not
+   * @param expandLinkedEnhets whether an administrativEnhet filter also covers the Enhets that link
+   *     to it. Stored percolator queries pass false, since the links are added to the document when
+   *     it is matched, and a stored list would not follow later changes to the links.
+   * @return the bool query builder
+   * @throws EInnsynException if an error occurs
+   */
+  public BoolQuery.Builder getQueryBuilder(
+      FilterParameters filterParameters, boolean uncensored, boolean expandLinkedEnhets)
       throws EInnsynException {
     var rootBoolQueryBuilder = new BoolQuery.Builder();
 
@@ -358,9 +391,13 @@ public class SearchQueryService {
         "møtesakssekvensnummer",
         filterParameters.getMoetesakssekvensnummer());
 
-    // Matches against administrativEnhet or children
+    // Matches against administrativEnhet or children, and Enhets that link to them (such as an
+    // intermunicipal company linked to its owner municipalities)
     if (filterParameters.getAdministrativEnhet() != null) {
       var enhetList = resolveIds(enhetService, "Enhet", filterParameters.getAdministrativEnhet());
+      if (expandLinkedEnhets) {
+        enhetList = withLinkingEnhets(enhetList);
+      }
       addFilter(rootBoolQueryBuilder, "administrativEnhetTransitive", enhetList);
     }
 
@@ -371,10 +408,14 @@ public class SearchQueryService {
       addFilter(rootBoolQueryBuilder, "administrativEnhet", enhetList);
     }
 
-    // Exclude documents from given administrativEnhet or children
+    // Exclude documents from given administrativEnhet or children, and Enhets that link to them,
+    // so an exclusion removes exactly what the same filter would match
     if (filterParameters.getExcludeAdministrativEnhet() != null) {
       var enhetList =
           resolveIds(enhetService, "Enhet", filterParameters.getExcludeAdministrativEnhet());
+      if (expandLinkedEnhets) {
+        enhetList = withLinkingEnhets(enhetList);
+      }
       addMustNot(rootBoolQueryBuilder, "administrativEnhetTransitive", enhetList);
     }
 
