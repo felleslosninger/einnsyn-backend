@@ -39,7 +39,7 @@ public class SearchQueryService {
     END_OF_DAY
   }
 
-  private static final List<String> allowedEntities =
+  static final List<String> allowedEntities =
       List.of("Journalpost", "Saksmappe", "Moetemappe", "Moetesak");
   public static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
   private static final ZoneId NORWEGIAN_ZONE = ZoneId.of("Europe/Oslo");
