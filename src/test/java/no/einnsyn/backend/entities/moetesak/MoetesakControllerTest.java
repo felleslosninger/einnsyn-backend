@@ -4,18 +4,22 @@ import static no.einnsyn.backend.testutils.Assertions.assertEqualInstants;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.reflect.TypeToken;
 import java.time.ZonedDateTime;
 import java.util.List;
 import no.einnsyn.backend.EinnsynControllerTestBase;
+import no.einnsyn.backend.common.expandablefield.ExpandableField;
 import no.einnsyn.backend.common.responses.models.PaginatedList;
 import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
 import no.einnsyn.backend.entities.arkivdel.models.ArkivdelDTO;
 import no.einnsyn.backend.entities.dokumentbeskrivelse.models.DokumentbeskrivelseDTO;
+import no.einnsyn.backend.entities.journalpost.models.JournalpostDTO;
 import no.einnsyn.backend.entities.moetemappe.models.MoetemappeDTO;
 import no.einnsyn.backend.entities.moetesak.models.Moetesak;
 import no.einnsyn.backend.entities.moetesak.models.MoetesakDTO;
+import no.einnsyn.backend.entities.saksmappe.models.SaksmappeDTO;
 import no.einnsyn.backend.entities.utredning.models.UtredningDTO;
 import no.einnsyn.backend.entities.vedtak.models.VedtakDTO;
 import no.einnsyn.backend.utils.SlugGenerator;
@@ -28,6 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -129,6 +134,99 @@ class MoetesakControllerTest extends EinnsynControllerTestBase {
 
     result = get("/moetesak/" + moetesakDTO.getId());
     assertEquals(HttpStatus.NOT_FOUND, result.getStatusCode());
+  }
+
+  @Test
+  void testJournalpostLinkedFromLegacyReferanseTilMoetesak() throws Exception {
+    var response = post("/arkivdel/" + arkivdelDTO.getId() + "/saksmappe", getSaksmappeJSON());
+    var saksmappeDTO = gson.fromJson(response.getBody(), SaksmappeDTO.class);
+    var journalpostJSON = getJournalpostJSON();
+    journalpostJSON.put("externalId", "http://example.com/saksframlegg/existing");
+    response = post("/saksmappe/" + saksmappeDTO.getId() + "/journalpost", journalpostJSON);
+    var journalpostDTO = gson.fromJson(response.getBody(), JournalpostDTO.class);
+
+    // The journalpost exists before the moetesak
+    var moetesakJSON = getMoetesakJSON();
+    moetesakJSON.put("legacyReferanseTilMoetesak", "http://example.com/saksframlegg/existing");
+    response = post("/moetemappe/" + moetemappeDTO.getId() + "/moetesak", moetesakJSON);
+    var moetesakId = gson.fromJson(response.getBody(), MoetesakDTO.class).getId();
+    assertEquals(journalpostDTO.getId(), getLinkedJournalpostId(moetesakId));
+
+    // The journalpost lists its moetesaker, but only those visible to the caller
+    var unpublishedJSON = getMoetesakJSON();
+    unpublishedJSON.put("legacyReferanseTilMoetesak", "http://example.com/saksframlegg/existing");
+    unpublishedJSON.put("accessibleAfter", ZonedDateTime.now().plusDays(2).toString());
+    response = post("/moetemappe/" + moetemappeDTO.getId() + "/moetesak", unpublishedJSON);
+    var unpublishedMoetesakId = gson.fromJson(response.getBody(), MoetesakDTO.class).getId();
+    var unpublishedMoetemappeJSON = getMoetemappeJSON();
+    unpublishedMoetemappeJSON.put("accessibleAfter", ZonedDateTime.now().plusDays(2).toString());
+    response = post("/arkivdel/" + arkivdelDTO.getId() + "/moetemappe", unpublishedMoetemappeJSON);
+    var unpublishedMoetemappeId = gson.fromJson(response.getBody(), MoetemappeDTO.class).getId();
+    var publishedJSON = getMoetesakJSON();
+    publishedJSON.put("legacyReferanseTilMoetesak", "http://example.com/saksframlegg/existing");
+    publishedJSON.put("accessibleAfter", ZonedDateTime.now().minusDays(1).toString());
+    response = post("/moetemappe/" + unpublishedMoetemappeId + "/moetesak", publishedJSON);
+    var inUnpublishedMoetemappeId = gson.fromJson(response.getBody(), MoetesakDTO.class).getId();
+    assertEquals(
+        List.of(moetesakId, unpublishedMoetesakId, inUnpublishedMoetemappeId),
+        getMoetesakIds(get("/journalpost/" + journalpostDTO.getId())));
+    assertEquals(
+        List.of(moetesakId), getMoetesakIds(getAnon("/journalpost/" + journalpostDTO.getId())));
+    assertEquals(HttpStatus.OK, delete("/moetesak/" + unpublishedMoetesakId).getStatusCode());
+    assertEquals(HttpStatus.OK, delete("/moetemappe/" + unpublishedMoetemappeId).getStatusCode());
+
+    // A reference to a journalpost that doesn't exist (yet) replaces the link
+    moetesakJSON.put("legacyReferanseTilMoetesak", "http://example.com/saksframlegg/later");
+    response = patch("/moetesak/" + moetesakId, moetesakJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertNull(getLinkedJournalpostId(moetesakId));
+
+    // The journalpost is added after the moetesaker that reference it
+    response = post("/moetemappe/" + moetemappeDTO.getId() + "/moetesak", moetesakJSON);
+    var otherMoetesakId = gson.fromJson(response.getBody(), MoetesakDTO.class).getId();
+    journalpostJSON.put("externalId", "http://example.com/saksframlegg/later");
+    response = post("/saksmappe/" + saksmappeDTO.getId() + "/journalpost", journalpostJSON);
+    var laterJournalpostDTO = gson.fromJson(response.getBody(), JournalpostDTO.class);
+    assertEquals(List.of(moetesakId, otherMoetesakId), getMoetesakIds(response));
+    assertEquals(laterJournalpostDTO.getId(), getLinkedJournalpostId(moetesakId));
+    assertEquals(laterJournalpostDTO.getId(), getLinkedJournalpostId(otherMoetesakId));
+
+    // Resending a reference that is stale after an IRI change keeps the link
+    var renameJSON = new JSONObject();
+    renameJSON.put("externalId", "http://example.com/saksframlegg/renamed");
+    response = patch("/journalpost/" + laterJournalpostDTO.getId(), renameJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    response = patch("/moetesak/" + moetesakId, moetesakJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertEquals(laterJournalpostDTO.getId(), getLinkedJournalpostId(moetesakId));
+
+    // The journalpost wins over the legacy reference, which is updated to match
+    var linkJSON = new JSONObject();
+    linkJSON.put("journalpost", journalpostDTO.getId());
+    linkJSON.put("legacyReferanseTilMoetesak", "http://example.com/saksframlegg/later");
+    response = patch("/moetesak/" + moetesakId, linkJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var moetesakDTO = gson.fromJson(response.getBody(), MoetesakDTO.class);
+    assertEquals(journalpostDTO.getId(), moetesakDTO.getJournalpost().getId());
+    assertEquals(
+        "http://example.com/saksframlegg/existing", moetesakDTO.getLegacyReferanseTilMoetesak());
+
+    // Deleting a linked journalpost unlinks it
+    assertEquals(HttpStatus.OK, delete("/saksmappe/" + saksmappeDTO.getId()).getStatusCode());
+    assertNull(getLinkedJournalpostId(moetesakId));
+  }
+
+  private List<String> getMoetesakIds(ResponseEntity<String> journalpostResponse) {
+    assertTrue(journalpostResponse.getStatusCode().is2xxSuccessful());
+    var journalpost = gson.fromJson(journalpostResponse.getBody(), JournalpostDTO.class);
+    return journalpost.getMoetesak().stream().map(ExpandableField::getId).toList();
+  }
+
+  private String getLinkedJournalpostId(String moetesakId) throws Exception {
+    var response = get("/moetesak/" + moetesakId);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var journalpost = gson.fromJson(response.getBody(), MoetesakDTO.class).getJournalpost();
+    return journalpost != null ? journalpost.getId() : null;
   }
 
   @Test

@@ -38,44 +38,47 @@ import org.hibernate.annotations.Generated;
 
 @Getter
 @Setter
-@Filter(
-    name = "accessibleFilter",
-    condition =
-        """
-        (
-          $FILTER_PLACEHOLDER$.møtemappe_id IS NULL OR
-          EXISTS (
-            SELECT 1
-            FROM møtemappe parent_moetemappe
-            WHERE parent_moetemappe.møtemappe_id = $FILTER_PLACEHOLDER$.møtemappe_id
-              AND parent_moetemappe._accessible_after <= NOW()
-              AND parent_moetemappe.journalenhet__id NOT IN (:hiddenEnhet)
-          )
-        )
-        """)
+@Filter(name = "accessibleFilter", condition = Moetesak.MOETEMAPPE_ACCESSIBLE_CONDITION)
 @Filter(
     name = "accessibleOrAdminFilter",
-    condition =
-        """
-        (
-          $FILTER_PLACEHOLDER$.møtemappe_id IS NULL OR
-          EXISTS (
-            SELECT 1
-            FROM møtemappe parent_moetemappe
-            WHERE parent_moetemappe.møtemappe_id = $FILTER_PLACEHOLDER$.møtemappe_id
-              AND (
-                (
-                  parent_moetemappe._accessible_after <= NOW() AND
-                  parent_moetemappe.journalenhet__id NOT IN (:hiddenEnhet)
-                ) OR
-                parent_moetemappe.journalenhet__id in (:journalenhet)
-              )
-          )
-        )
-        """)
+    condition = Moetesak.MOETEMAPPE_ACCESSIBLE_OR_ADMIN_CONDITION)
 @Entity
 @Table(name = "møtesaksregistrering")
 public class Moetesak extends Registrering implements Indexable {
+  // Hide møtesaker in a hidden møtemappe. Also used on collections of Moetesak.
+  public static final String MOETEMAPPE_ACCESSIBLE_CONDITION =
+      """
+      (
+        $FILTER_PLACEHOLDER$.møtemappe_id IS NULL OR
+        EXISTS (
+          SELECT 1
+          FROM møtemappe parent_moetemappe
+          WHERE parent_moetemappe.møtemappe_id = $FILTER_PLACEHOLDER$.møtemappe_id
+            AND parent_moetemappe._accessible_after <= NOW()
+            AND parent_moetemappe.journalenhet__id NOT IN (:hiddenEnhet)
+        )
+      )
+      """;
+
+  public static final String MOETEMAPPE_ACCESSIBLE_OR_ADMIN_CONDITION =
+      """
+      (
+        $FILTER_PLACEHOLDER$.møtemappe_id IS NULL OR
+        EXISTS (
+          SELECT 1
+          FROM møtemappe parent_moetemappe
+          WHERE parent_moetemappe.møtemappe_id = $FILTER_PLACEHOLDER$.møtemappe_id
+            AND (
+              (
+                parent_moetemappe._accessible_after <= NOW() AND
+                parent_moetemappe.journalenhet__id NOT IN (:hiddenEnhet)
+              ) OR
+              parent_moetemappe.journalenhet__id in (:journalenhet)
+            )
+        )
+      )
+      """;
+
   // Legacy
   @Generated
   @Column(name = "møtesaksregistrering_id", unique = true)
@@ -153,12 +156,14 @@ public class Moetesak extends Registrering implements Indexable {
   @JoinColumn(name = "møtemappe_id", referencedColumnName = "møtemappe_id")
   private Moetemappe moetemappe;
 
-  @OneToOne
+  // The journalpost referenced by legacyReferanseTilMoetesak. Several møtesaker can share one.
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "journalpost__id")
   private Journalpost journalpost;
 
-  // Legacy, referanseTilMoetesak?
-  private String journalpostIri;
+  // legacyReferanseTilMoetesak. Kept when the journalpost isn't found, so it can be linked later.
+  @Column(name = "journalpost_iri")
+  private String legacyJournalpostIri;
 
   @JoinTable(
       name = "møtesaksregistrering_dokumentbeskrivelse",
