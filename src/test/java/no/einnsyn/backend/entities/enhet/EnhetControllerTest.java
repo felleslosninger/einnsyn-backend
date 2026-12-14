@@ -178,11 +178,34 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
         enhetRepository.findById(insertedGeneratedEnhetDTO.getId()).orElseThrow();
     assertEquals("http://" + insertedGeneratedEnhetDTO.getId(), insertedGeneratedEnhet.getIri());
 
+    // An externalId that can't form a valid IRI falls back to the id
+    enhetJSON = getEnhetJSON(); // Gets new, unique orgnummer
+    enhetJSON.put("externalId", journalenhetId + "/administrativEnhet/Tekniske tjenester");
+    enhetResponse = post("/enhet/" + journalenhetId + "/underenhet", enhetJSON);
+    assertEquals(HttpStatus.CREATED, enhetResponse.getStatusCode());
+    var insertedInvalidEnhetDTO = gson.fromJson(enhetResponse.getBody(), EnhetDTO.class);
+    var insertedInvalidEnhet =
+        enhetRepository.findById(insertedInvalidEnhetDTO.getId()).orElseThrow();
+    assertEquals("http://" + insertedInvalidEnhetDTO.getId(), insertedInvalidEnhet.getIri());
+
+    // An invalid externalId with a scheme isn't prefixed into "http://http://..."
+    enhetJSON = getEnhetJSON(); // Gets new, unique orgnummer
+    enhetJSON.put("externalId", "http://example.com:2147483648/enhet");
+    enhetResponse = post("/enhet/" + journalenhetId + "/underenhet", enhetJSON);
+    assertEquals(HttpStatus.CREATED, enhetResponse.getStatusCode());
+    var insertedSchemeEnhetDTO = gson.fromJson(enhetResponse.getBody(), EnhetDTO.class);
+    var insertedSchemeEnhet =
+        enhetRepository.findById(insertedSchemeEnhetDTO.getId()).orElseThrow();
+    assertEquals("http://" + insertedSchemeEnhetDTO.getId(), insertedSchemeEnhet.getIri());
+
     assertEquals(HttpStatus.OK, delete("/enhet/" + insertedEnhetDTO.getId()).getStatusCode());
     assertEquals(
         HttpStatus.OK, delete("/enhet/" + insertedPrefixedEnhetDTO.getId()).getStatusCode());
     assertEquals(
         HttpStatus.OK, delete("/enhet/" + insertedGeneratedEnhetDTO.getId()).getStatusCode());
+    assertEquals(
+        HttpStatus.OK, delete("/enhet/" + insertedInvalidEnhetDTO.getId()).getStatusCode());
+    assertEquals(HttpStatus.OK, delete("/enhet/" + insertedSchemeEnhetDTO.getId()).getStatusCode());
   }
 
   /**
