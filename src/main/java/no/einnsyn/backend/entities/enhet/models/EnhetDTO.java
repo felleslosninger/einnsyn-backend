@@ -63,7 +63,6 @@ public class EnhetDTO extends BaseDTO {
    * after creation.
    */
   @Pattern(regexp = "^[0-9]{9}$")
-  @NotBlank(groups = {Insert.class})
   protected String orgnummer;
 
   /** An internal code or identifier for the unit. */
@@ -86,10 +85,11 @@ public class EnhetDTO extends BaseDTO {
   @Size(max = 500)
   protected String kontaktpunktTelefon;
 
-  /** The dedicated email address for receiving Freedom of Information (FOI) requests. */
-  @Email
-  @NotBlank(groups = {Insert.class})
-  protected String innsynskravEpost;
+  /**
+   * The dedicated email address for receiving Freedom of Information (FOI) requests. Required for
+   * Enhets acting as a Journalenhet (the one publishing data).
+   */
+  @Email protected String innsynskravEpost;
 
   /**
    * The type of the organizational unit. Only admins can create top nodes, that is `DUMMYENHET`
