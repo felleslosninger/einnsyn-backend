@@ -37,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -529,6 +530,24 @@ class SearchPaginationTest extends EinnsynControllerTestBase {
     } finally {
       delete("/journalpost/" + unpublishedId);
     }
+  }
+
+  /** A cursor document whose score has dropped since its page was served doesn't come back. */
+  @Test
+  void testDriftedCursorDocumentIsNotRepeated() throws Exception {
+    // One hit per page, so no other document on the first page ties with the cursor's score
+    var url = "/search?limit=1&sortBy=score&sortOrder=desc&query=Alpha|Beta|Journalpost";
+    PaginatedList<BaseDTO> page1 = gson.fromJson(get(url).getBody(), jptype);
+    var next = page1.getNext();
+    var cursor =
+        UriComponentsBuilder.fromUriString(next).build().getQueryParams().get("startingAfter");
+    var drifted = Float.toString(Math.nextUp(Float.parseFloat(cursor.get(0))));
+
+    var response = get(url + "&startingAfter=" + drifted + "&startingAfter=" + cursor.get(1));
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    PaginatedList<BaseDTO> page2 = gson.fromJson(response.getBody(), jptype);
+    assertEquals(getIds(next), page2.getItems().stream().map(BaseDTO::getId).toList());
+    assertNotNull(page2.getNext());
   }
 
   private List<String> getIds(String url) throws Exception {

@@ -76,12 +76,13 @@ public class SearchService {
 
   private static final String SORT_BY_SCORE = "score";
 
+  // The origin is rounded to the day, so scores don't drift between the pages of a search
   private static final String RECENT_DOCUMENT_BOOST_STRING =
       """
       {
         "gauss": {
           "publisertDato": {
-            "origin": "now",
+            "origin": "now/d",
             "scale": "365d",
             "decay": 0.5
           }
@@ -139,7 +140,13 @@ public class SearchService {
             new PaginatedList.Total(total.value(), total.relation() == TotalHitsRelation.Gte));
       }
 
+      // A score can drift between requests as the index changes, returning the cursor's document
       var responseList = esResponse.hits().hits();
+      var searchAfter = esSearchRequest.searchAfter();
+      if (!searchAfter.isEmpty()) {
+        var cursorId = searchAfter.getLast().stringValue();
+        responseList = responseList.stream().filter(hit -> !cursorId.equals(hit.id())).toList();
+      }
       if (responseList.size() == 0) {
         return response;
       }
@@ -295,10 +302,6 @@ public class SearchService {
       sortBy = "publisertDato";
     }
 
-    // Limit the number of results
-    var size = searchParams.getLimit() != null ? searchParams.getLimit() : defaultSearchLimit;
-    // Get one more than the limit to check if there are more results left to paginate
-    searchRequestBuilder.size(size + 1);
     searchRequestBuilder.index(elasticsearchIndex);
 
     // Add searchAfter for pagination. Elasticsearch only supports searchAfter, so endingBefore
@@ -313,6 +316,11 @@ public class SearchService {
               ? getAnchorSortValues(searchParams, query, sortBy, cursor.getFirst())
               : toCursorFieldValues(reversed ? "endingBefore" : "startingAfter", sortBy, cursor));
     }
+
+    // Get one more than the limit to check if there are more results left to paginate, and after a
+    // cursor one more still, since search() drops the cursor's own document if it comes back
+    var size = searchParams.getLimit() != null ? searchParams.getLimit() : defaultSearchLimit;
+    searchRequestBuilder.size(size + (cursor != null ? 2 : 1));
 
     addSort(searchRequestBuilder, query, sortBy, searchParams.getSortOrder(), reversed);
 
