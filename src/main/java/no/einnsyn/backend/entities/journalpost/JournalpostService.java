@@ -172,6 +172,10 @@ public class JournalpostService extends RegistreringService<Journalpost, Journal
       journalpost = repository.saveAndFlush(journalpost);
     }
 
+    if (dto.getExternalId() != null) {
+      moetesakService.linkJournalpost(journalpost);
+    }
+
     journalpost = addMatrikkelnummerFromDTO(dto, journalpost);
 
     // Update skjerming
@@ -335,6 +339,11 @@ public class JournalpostService extends RegistreringService<Journalpost, Journal
     dto.setDokumentbeskrivelse(
         dokumentbeskrivelseService.maybeExpand(
             journalpost.getDokumentbeskrivelse(), "dokumentbeskrivelse", expandPaths, currentPath));
+
+    // Moetesak
+    dto.setMoetesak(
+        moetesakService.maybeExpand(
+            journalpost.getMoetesak(), "moetesak", expandPaths, currentPath));
 
     // Legacy følgsakenReferanse
     dto.setLegacyFoelgsakenReferanse(journalpost.getFoelgsakenReferanse());
@@ -501,6 +510,14 @@ public class JournalpostService extends RegistreringService<Journalpost, Journal
     if (skjerming != null) {
       journalpost.setSkjerming(null);
       skjermingService.deleteIfOrphan(skjerming);
+    }
+
+    // Unlink loaded møtesaker, they would fail the flush. The foreign key unlinks the rest.
+    var moetesakList = journalpost.getMoetesak();
+    if (moetesakList != null) {
+      for (var moetesak : moetesakList) {
+        moetesak.setJournalpost(null);
+      }
     }
 
     // Remove journalpost from all innsynskrav

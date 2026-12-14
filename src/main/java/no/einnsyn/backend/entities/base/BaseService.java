@@ -82,6 +82,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -281,6 +282,20 @@ public abstract class BaseService<O extends Base, D extends BaseDTO> {
   }
 
   /**
+   * Waits until no other transaction holds the lock for the key, and holds it until the current
+   * transaction ends. Keys are shared by all services, so prefix them with what they lock.
+   *
+   * @param lockKey The key to lock on
+   */
+  public void lock(String lockKey) {
+    // Without a transaction the lock is released as soon as the statement completes
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+      throw new IllegalStateException("lock() requires an active transaction");
+    }
+    getRepository().acquireAdvisoryLock(lockKey);
+  }
+
+  /**
    * Whether find() resolves the identifier to another object. Objects hidden from the caller count
    * too, since they are found once they become visible.
    *
@@ -309,7 +324,7 @@ public abstract class BaseService<O extends Base, D extends BaseDTO> {
     }
     return accessibleFilterAspect.withoutFilters(() -> {
       // Same lock as the slug generator, so concurrent writes of a value see each other
-      getRepository().acquireAdvisoryLock(identifier);
+      lock(identifier);
       var existing = getProxy().find(identifier);
       if (existing == null || existing.getId().equals(object.getId())) {
         return false;

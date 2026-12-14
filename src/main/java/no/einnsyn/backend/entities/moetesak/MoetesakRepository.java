@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface MoetesakRepository
     extends RegistreringRepository<Moetesak>, IndexableRepository<Moetesak> {
+  List<Moetesak> findByLegacyJournalpostIriAndJournalpostIsNull(String legacyJournalpostIri);
+
   @Query(
       """
       SELECT o FROM Moetesak o

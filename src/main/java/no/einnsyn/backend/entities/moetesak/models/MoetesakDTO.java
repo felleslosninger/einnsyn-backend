@@ -14,6 +14,8 @@ import lombok.Setter;
 import no.einnsyn.backend.common.expandablefield.ExpandableField;
 import no.einnsyn.backend.entities.enhet.EnhetService;
 import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
+import no.einnsyn.backend.entities.journalpost.JournalpostService;
+import no.einnsyn.backend.entities.journalpost.models.JournalpostDTO;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeService;
 import no.einnsyn.backend.entities.moetemappe.models.MoetemappeDTO;
 import no.einnsyn.backend.entities.moetesaksbeskrivelse.MoetesaksbeskrivelseService;
@@ -99,7 +101,17 @@ public class MoetesakDTO extends RegistreringDTO {
   @Size(max = 500)
   protected String legacyMoetesakstype;
 
-  /** Legacy field for a reference to another meeting case. */
+  /** The Journalpost this meeting case refers to, typically its saksframlegg. */
+  @ExpandableObject(
+      service = JournalpostService.class,
+      groups = {Insert.class, Update.class})
+  @Valid
+  protected ExpandableField<JournalpostDTO> journalpost;
+
+  /**
+   * Legacy field for the IRI of the Journalpost this meeting case refers to. Ignored when
+   * journalpost is set.
+   */
   @NoSSN
   @Size(max = 500)
   protected String legacyReferanseTilMoetesak;
