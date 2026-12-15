@@ -78,6 +78,7 @@ public class InnsynskravService extends BaseService<Innsynskrav, InnsynskravDTO>
       var innsynskravBestilling =
           innsynskravBestillingService.findOrThrow(dto.getInnsynskravBestilling().getId());
       innsynskrav.setInnsynskravBestilling(innsynskravBestilling);
+      innsynskrav.setSubmittedAt(innsynskravBestilling.getVerifiedAt());
       log.trace(
           "innsynskrav.setInnsynskravBestilling({})",
           innsynskrav.getInnsynskravBestilling().getId());
@@ -194,9 +195,10 @@ public class InnsynskravService extends BaseService<Innsynskrav, InnsynskravDTO>
         innsynskravES.setJournalenhet(journalenhet.getId());
       }
 
+      innsynskravES.setVerified(innsynskrav.getSubmittedAt() != null);
+
       var innsynskravBestilling = innsynskrav.getInnsynskravBestilling();
       if (innsynskravBestilling != null) {
-        innsynskravES.setVerified(innsynskravBestilling.isVerified());
         var bruker = innsynskravBestilling.getBruker();
         if (bruker != null) {
           innsynskravES.setBruker(bruker.getId());
@@ -268,22 +270,22 @@ public class InnsynskravService extends BaseService<Innsynskrav, InnsynskravDTO>
       var enhet = enhetService.findOrThrow(p.getEnhetId());
       // Innsynskrav.enhet is the recipient, often an underenhet of the requested Enhet
       var enhetIds = enhetService.getSubtreeIdList(enhet.getId());
-      var pivotAccessibleAfter = getEnhetListPosition(params);
+      var pivotSubmittedAt = getEnhetListPosition(params);
       return new Paginators<>(
           (pivot, pageRequest) ->
               pivot == null
                   ? repository.paginateAsc(enhetIds, pageRequest)
-                  : repository.paginateAsc(enhetIds, pivotAccessibleAfter, pivot, pageRequest),
+                  : repository.paginateAsc(enhetIds, pivotSubmittedAt, pivot, pageRequest),
           (pivot, pageRequest) ->
               pivot == null
                   ? repository.paginateDesc(enhetIds, pageRequest)
-                  : repository.paginateDesc(enhetIds, pivotAccessibleAfter, pivot, pageRequest));
+                  : repository.paginateDesc(enhetIds, pivotSubmittedAt, pivot, pageRequest));
     }
 
     return super.getPaginators(params);
   }
 
-  /** The cursor row's place in the Enhet list, which is ordered by (accessibleAfter, id). */
+  /** The cursor row's place in the Enhet list, which is ordered by (submittedAt, id). */
   private Instant getEnhetListPosition(ListParameters params) throws EInnsynException {
     var startingAfter = params.getStartingAfter();
     var pivot =
@@ -293,10 +295,13 @@ public class InnsynskravService extends BaseService<Innsynskrav, InnsynskravDTO>
     if (pivot == null || pivot.isEmpty()) {
       return null;
     }
-    return repository
-        .findById(pivot)
-        .orElseThrow(() -> new BadRequestException("Unknown Innsynskrav ID: " + pivot))
-        .getAccessibleAfter();
+    var innsynskrav =
+        repository
+            .findById(pivot)
+            .orElseThrow(() -> new BadRequestException("Unknown Innsynskrav ID: " + pivot));
+    // An unsubmitted cursor is not in the list, so continue from when it was created
+    var submittedAt = innsynskrav.getSubmittedAt();
+    return submittedAt != null ? submittedAt : innsynskrav.getCreated();
   }
 
   /**
@@ -362,25 +367,15 @@ public class InnsynskravService extends BaseService<Innsynskrav, InnsynskravDTO>
       }
     }
 
-    // Owning Enhet can get the InnsynskravBestilling
+    // The recipient can get submitted Innsynskrav
     var innsynskravEnhet = innsynskrav.getEnhet();
     if (innsynskravEnhet != null
-        && isSubmitted(innsynskrav)
+        && innsynskrav.getSubmittedAt() != null
         && authenticationService.hasEnhetAccess(innsynskravEnhet.getId())) {
       return;
     }
 
     throw new AuthorizationException("Not authorized to get " + id);
-  }
-
-  /**
-   * An unconfirmed order was never made, so the Enhet must not see it. Delivered ones stay visible
-   * after their order is deleted.
-   */
-  private boolean isSubmitted(Innsynskrav innsynskrav) {
-    var innsynskravBestilling = innsynskrav.getInnsynskravBestilling();
-    return innsynskrav.getSent() != null
-        || (innsynskravBestilling != null && innsynskravBestilling.isVerified());
   }
 
   /**

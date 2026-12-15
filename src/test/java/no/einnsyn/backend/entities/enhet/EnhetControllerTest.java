@@ -748,12 +748,31 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
 
     try {
       var path = "/enhet/" + journalenhetId + "/innsynskrav?sortOrder=asc";
+      assertNull(innsynskravRepository.findById(lateId).orElseThrow().getSubmittedAt());
       verifyInnsynskravBestilling(earlyBestilling);
       assertEquals(List.of(earlyId), listInnsynskravIds(path));
+      // A cursor from before unconfirmed orders were hidden still pages forward
+      assertEquals(List.of(earlyId), listInnsynskravIds(path + "&startingAfter=" + lateId));
 
       verifyInnsynskravBestilling(lateBestilling);
+      var late = innsynskravRepository.findById(lateId).orElseThrow();
+      assertEquals(
+          innsynskravBestillingRepository
+              .findById(lateBestilling.getId())
+              .orElseThrow()
+              .getVerifiedAt(),
+          late.getSubmittedAt());
+      assertTrue(late.getAccessibleAfter().isBefore(late.getSubmittedAt()));
       assertEquals(List.of(lateId), listInnsynskravIds(path + "&startingAfter=" + earlyId));
       assertEquals(List.of(earlyId, lateId), listInnsynskravIds(path));
+
+      // Innsynskrav for a deleted Journalpost are left out, in both directions and after a cursor
+      assertEquals(HttpStatus.OK, delete("/journalpost/" + journalpostId).getStatusCode());
+      var descPath = "/enhet/" + journalenhetId + "/innsynskrav?sortOrder=desc";
+      assertEquals(List.of(), listInnsynskravIds(path));
+      assertEquals(List.of(), listInnsynskravIds(path + "&startingAfter=" + earlyId));
+      assertEquals(List.of(), listInnsynskravIds(descPath));
+      assertEquals(List.of(), listInnsynskravIds(descPath + "&startingAfter=" + lateId));
     } finally {
       assertEquals(HttpStatus.OK, deleteAdmin("/arkiv/" + arkivDTO.getId()).getStatusCode());
       for (var bestilling : List.of(lateBestilling, earlyBestilling)) {

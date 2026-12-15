@@ -1297,6 +1297,39 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
   }
 
+  // A requested Journalpost may be hidden before the order is confirmed
+  @Test
+  void testInnsynskravVerifyWithHiddenJournalpost() throws Exception {
+    var innsynskravBestillingJSON = getInnsynskravBestillingJSON();
+    var innsynskravJSON = getInnsynskravJSON();
+    innsynskravJSON.put("journalpost", journalpostDTO.getId());
+    innsynskravBestillingJSON.put("innsynskrav", new JSONArray().put(innsynskravJSON));
+    var response = post("/innsynskravBestilling", innsynskravBestillingJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var innsynskravBestillingDTO =
+        gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
+    var innsynskravBestillingId = innsynskravBestillingDTO.getId();
+    var verificationSecret = innsynskravTestService.getVerificationSecret(innsynskravBestillingId);
+
+    var journalenhet = enhetRepository.findById(journalenhetId).orElseThrow();
+    journalenhet.setSkjult(true);
+    enhetRepository.saveAndFlush(journalenhet);
+    try {
+      response =
+          patchAnon(
+              "/innsynskravBestilling/" + innsynskravBestillingId + "/verify/" + verificationSecret,
+              null);
+      assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+    } finally {
+      journalenhet = enhetRepository.findById(journalenhetId).orElseThrow();
+      journalenhet.setSkjult(false);
+      enhetRepository.saveAndFlush(journalenhet);
+      response = deleteAdmin("/innsynskravBestilling/" + innsynskravBestillingId);
+      assertEquals(HttpStatus.OK, response.getStatusCode());
+      deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
+    }
+  }
+
   /**
    * An already verified InnsynskravBestilling must not leak its DTO (e-mail address and requested
    * documents) to an unauthenticated caller supplying the wrong secret.
@@ -1460,6 +1493,11 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     assertTrue(innsynskravBestilling.isVerified());
     assertNotNull(innsynskravBestilling.getVerifiedAt());
 
+    var innsynskravId = innsynskravBestillingDTO.getInnsynskrav().getFirst().getId();
+    assertEquals(
+        innsynskravBestilling.getVerifiedAt(),
+        innsynskravRepository.findById(innsynskravId).orElseThrow().getSubmittedAt());
+
     // Verify that the InnsynskravBestilling got sent automatically, and that a receipt was sent to
     // the user.
     // Both by email, as eFormidling is not used for this Enhet.
@@ -1474,6 +1512,9 @@ class InnsynskravBestillingControllerTest extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.OK, response.getStatusCode());
     innsynskravBestillingDTO = gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
     assertEquals(true, innsynskravBestillingDTO.getDeleted());
+    assertEquals(
+        innsynskravBestilling.getVerifiedAt(),
+        innsynskravRepository.findById(innsynskravId).orElseThrow().getSubmittedAt());
     deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
 
     // Delete the Bruker

@@ -436,10 +436,10 @@ public class InnsynskravBestillingService
     if (!innsynskravBestilling.isVerified()) {
       var verifiedAt = Instant.now();
       innsynskravBestilling.setVerifiedAt(verifiedAt);
-      // The Enhet list is ordered by accessibleAfter, so a late order lands after rows already
+      // The Enhet list is ordered by submittedAt, so a late order lands after rows already
       // listed instead of behind the Enhet's cursor
       for (var innsynskrav : innsynskravBestilling.getInnsynskrav()) {
-        innsynskrav.setAccessibleAfter(verifiedAt);
+        innsynskrav.setSubmittedAt(verifiedAt);
       }
       repository.saveAndFlush(innsynskravBestilling);
 
