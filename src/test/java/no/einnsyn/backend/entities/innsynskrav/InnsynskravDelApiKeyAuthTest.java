@@ -205,6 +205,8 @@ class InnsynskravApiKeyAuthTest extends EinnsynControllerTestBase {
         getJournalpostList(saksmappeDTO.getId()).getItems().getFirst().getId();
     var hiddenJournalpostJSON = getJournalpostJSON();
     hiddenJournalpostJSON.put("journalenhet", journalenhet2Id);
+    // Explicitly set the Innsynskrav recipient to avoid inheriting it from the Saksmappe.
+    hiddenJournalpostJSON.put("administrativEnhetObjekt", journalenhet2Id);
     var response =
         postAdmin("/saksmappe/" + saksmappeDTO.getId() + "/journalpost", hiddenJournalpostJSON);
     assertEquals(HttpStatus.CREATED, response.getStatusCode());
