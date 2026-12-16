@@ -1,7 +1,9 @@
 package no.einnsyn.backend.entities.moetesak;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +17,7 @@ import no.einnsyn.backend.common.retry.RetryOnWriteConflict;
 import no.einnsyn.backend.entities.base.models.BaseES;
 import no.einnsyn.backend.entities.dokumentbeskrivelse.models.DokumentbeskrivelseDTO;
 import no.einnsyn.backend.entities.dokumentbeskrivelse.models.DokumentbeskrivelseES;
+import no.einnsyn.backend.entities.journalpost.models.Journalpost;
 import no.einnsyn.backend.entities.matrikkelnummer.models.MatrikkelnummerDTO;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeRepository;
 import no.einnsyn.backend.entities.moetemappe.models.ListByMoetemappeParameters;
@@ -116,8 +119,21 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
           MoetesakstypeResolver.resolve(dto.getLegacyMoetesakstype()).toString());
     }
 
-    if (dto.getLegacyReferanseTilMoetesak() != null) {
-      moetesak.setJournalpostIri(StringUtils.trimToNull(dto.getLegacyReferanseTilMoetesak()));
+    if (dto.getJournalpost() != null) {
+      var journalpost = journalpostService.findOrThrow(dto.getJournalpost());
+      moetesak.setJournalpost(journalpost);
+      // The legacy reference must not point at another journalpost
+      moetesak.setLegacyJournalpostIri(journalpost.getLegacyIri());
+    } else if (dto.getLegacyReferanseTilMoetesak() != null) {
+      var legacyReference = StringUtils.trimToNull(dto.getLegacyReferanseTilMoetesak());
+      // Keep the link while the reference is unchanged, the journalpost's IRI may have changed.
+      // A journalpost that doesn't exist yet is linked when it is added, by linkJournalpost()
+      if (moetesak.getJournalpost() == null
+          || !Objects.equals(legacyReference, moetesak.getLegacyJournalpostIri())) {
+        lockLegacyJournalpostIri(legacyReference);
+        moetesak.setJournalpost(journalpostService.find(legacyReference));
+      }
+      moetesak.setLegacyJournalpostIri(legacyReference);
     }
 
     // TODO: Remove this when the old API isn't used anymore
@@ -235,6 +251,38 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     return moetesak;
   }
 
+  /**
+   * Link møtesaker that referenced the journalpost (legacyReferanseTilMoetesak) before it existed.
+   *
+   * @param journalpost the journalpost that was added, or got a new externalId
+   */
+  public void linkJournalpost(Journalpost journalpost) {
+    var externalId = journalpost.getExternalId();
+    if (externalId == null) {
+      return;
+    }
+    lockLegacyJournalpostIri(externalId);
+    var moetesakList = repository.findByLegacyJournalpostIriAndJournalpostIsNull(externalId);
+    if (moetesakList.isEmpty()) {
+      return;
+    }
+    for (var moetesak : moetesakList) {
+      moetesak.setJournalpost(journalpost);
+    }
+    // The response is built from this entity, so keep the inverse side in sync
+    if (journalpost.getMoetesak() == null) {
+      journalpost.setMoetesak(new ArrayList<>());
+    }
+    journalpost.getMoetesak().addAll(moetesakList);
+  }
+
+  // A Journalpost and a Møtesak referring to it, imported concurrently, would miss each other
+  private void lockLegacyJournalpostIri(String legacyJournalpostIri) {
+    if (legacyJournalpostIri != null) {
+      lock("legacyJournalpostIri:" + legacyJournalpostIri);
+    }
+  }
+
   @Override
   public String getSlugBase(Moetesak moetesak) {
     if (moetesak.getMoetesaksaar() != null && moetesak.getMoetesakssekvensnummer() != null) {
@@ -259,7 +307,10 @@ public class MoetesakService extends RegistreringService<Moetesak, MoetesakDTO> 
     dto.setMoetesaksaar(moetesak.getMoetesaksaar());
     dto.setMoetesakssekvensnummer(moetesak.getMoetesakssekvensnummer());
     dto.setVideoLink(moetesak.getVideoLink());
-    dto.setLegacyReferanseTilMoetesak(moetesak.getJournalpostIri());
+    dto.setLegacyReferanseTilMoetesak(moetesak.getLegacyJournalpostIri());
+    dto.setJournalpost(
+        journalpostService.maybeExpand(
+            moetesak.getJournalpost(), "journalpost", paths, currentPath));
 
     // Get utvalg and administrativEnhet from parent Moetemappe if it exists
     // We only set it on moetesak when the moetesak doesn't have a moetemappe (yet)

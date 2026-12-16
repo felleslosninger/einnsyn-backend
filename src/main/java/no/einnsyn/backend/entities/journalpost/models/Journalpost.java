@@ -27,6 +27,7 @@ import no.einnsyn.backend.entities.enhet.models.Enhet;
 import no.einnsyn.backend.entities.innsynskrav.models.Innsynskrav;
 import no.einnsyn.backend.entities.korrespondansepart.models.Korrespondansepart;
 import no.einnsyn.backend.entities.matrikkelnummer.models.Matrikkelnummer;
+import no.einnsyn.backend.entities.moetesak.models.Moetesak;
 import no.einnsyn.backend.entities.registrering.models.Registrering;
 import no.einnsyn.backend.entities.saksmappe.models.Saksmappe;
 import no.einnsyn.backend.entities.skjerming.models.Skjerming;
@@ -160,6 +161,25 @@ public class Journalpost extends Registrering implements Indexable {
           """)
   @OrderBy("id ASC")
   private List<Innsynskrav> innsynskrav;
+
+  // Read-only, the link is set on Moetesak.journalpost. Entity filters don't apply to collections.
+  @OneToMany(fetch = FetchType.LAZY, mappedBy = "journalpost")
+  @Filter(name = "accessibleOrAdminFilter")
+  @Filter(
+      name = "accessibleOrAdminFilter",
+      condition = Moetesak.MOETEMAPPE_ACCESSIBLE_OR_ADMIN_CONDITION)
+  @Filter(
+      name = "accessibleFilter",
+      condition =
+          """
+          (
+            $FILTER_PLACEHOLDER$._accessible_after <= NOW() AND
+            $FILTER_PLACEHOLDER$.journalenhet__id NOT IN (:hiddenEnhet)
+          )
+          """)
+  @Filter(name = "accessibleFilter", condition = Moetesak.MOETEMAPPE_ACCESSIBLE_CONDITION)
+  @OrderBy("id ASC")
+  private List<Moetesak> moetesak;
 
   @JoinTable(
       name = "journalpost_dokumentbeskrivelse",

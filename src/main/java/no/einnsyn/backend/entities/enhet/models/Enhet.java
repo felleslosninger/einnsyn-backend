@@ -134,9 +134,14 @@ public class Enhet extends Base implements HasSlug {
 
     // Set legacy field IRI
     if (iri == null) {
-      var fallbackIri = externalId != null ? externalId : id;
-      if (fallbackIri != null && !IRIMatcher.matches(fallbackIri)) {
+      var fallbackIri = externalId;
+      // A prefix on an externalId that has a scheme would turn its authority into a path
+      if (fallbackIri != null && !fallbackIri.contains("://") && !IRIMatcher.matches(fallbackIri)) {
         fallbackIri = "http://" + fallbackIri;
+      }
+      // externalId is client input, and may not form a valid IRI even with a scheme
+      if (fallbackIri == null || !IRIMatcher.matches(fallbackIri)) {
+        fallbackIri = "http://" + id;
       }
       setIri(fallbackIri);
     }
