@@ -151,6 +151,15 @@ public class EnhetDTO extends BaseDTO {
   @Valid
   protected ExpandableField<EnhetDTO> parent;
 
+  /**
+   * Units this unit belongs to outside the hierarchy, such as the owners of an IKS. A search on one
+   * of them also returns documents from this unit. Does not give them access to this unit.
+   */
+  @ExpandableObject(
+      service = EnhetService.class,
+      groups = {Insert.class, Update.class})
+  protected List<@Valid ExpandableField<EnhetDTO>> linkedToEnhet;
+
   public enum EnhetstypeEnum {
     @SerializedName("ADMINISTRATIVENHET")
     ADMINISTRATIVENHET("ADMINISTRATIVENHET"),

@@ -149,6 +149,22 @@ public class SearchQueryService {
   }
 
   /**
+   * Add the Enhets that link to any of the given Enhets through linkedToEnhet.
+   *
+   * @param enhetIds the linked Enhets
+   * @return the given Enhets followed by the Enhets that link to them
+   */
+  private List<String> withLinkingEnhets(List<String> enhetIds) {
+    var linkingEnhetIds = enhetService.findIdsLinkingTo(enhetIds);
+    if (linkingEnhetIds.isEmpty()) {
+      return enhetIds;
+    }
+    var result = new ArrayList<>(enhetIds);
+    result.addAll(linkingEnhetIds);
+    return result;
+  }
+
+  /**
    * Adds a filter to the bool query.
    *
    * @param bqb the bool query builder
@@ -222,6 +238,22 @@ public class SearchQueryService {
    * @throws EInnsynException if an error occurs
    */
   public BoolQuery.Builder getQueryBuilder(FilterParameters filterParameters, boolean uncensored)
+      throws EInnsynException {
+    return getQueryBuilder(filterParameters, uncensored, true);
+  }
+
+  /**
+   * Build a ES Query from the given search parameters.
+   *
+   * @param filterParameters the filter parameters
+   * @param uncensored whether to exclude sensitive fields or not
+   * @param expandLinkedEnhets whether an administrativEnhet filter also covers the Enhets that link
+   *     to it. False for percolator queries, where SubscriptionMatcher adds the links instead.
+   * @return the bool query builder
+   * @throws EInnsynException if an error occurs
+   */
+  public BoolQuery.Builder getQueryBuilder(
+      FilterParameters filterParameters, boolean uncensored, boolean expandLinkedEnhets)
       throws EInnsynException {
     var rootBoolQueryBuilder = new BoolQuery.Builder();
 
@@ -358,9 +390,12 @@ public class SearchQueryService {
         "møtesakssekvensnummer",
         filterParameters.getMoetesakssekvensnummer());
 
-    // Matches against administrativEnhet or children
+    // Matches against administrativEnhet or children, and Enhets that link to them
     if (filterParameters.getAdministrativEnhet() != null) {
       var enhetList = resolveIds(enhetService, "Enhet", filterParameters.getAdministrativEnhet());
+      if (expandLinkedEnhets) {
+        enhetList = withLinkingEnhets(enhetList);
+      }
       addFilter(rootBoolQueryBuilder, "administrativEnhetTransitive", enhetList);
     }
 
@@ -371,7 +406,7 @@ public class SearchQueryService {
       addFilter(rootBoolQueryBuilder, "administrativEnhet", enhetList);
     }
 
-    // Exclude documents from given administrativEnhet or children
+    // Exclude documents from given administrativEnhet or children, but not from linking Enhets
     if (filterParameters.getExcludeAdministrativEnhet() != null) {
       var enhetList =
           resolveIds(enhetService, "Enhet", filterParameters.getExcludeAdministrativEnhet());

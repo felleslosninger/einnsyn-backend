@@ -191,9 +191,9 @@ public class LagretSoekService extends BaseService<LagretSoek, LagretSoekDTO> {
           searchParameters = new SearchParameters();
         }
 
-        // Convert to an object that can be serialized to ES
+        // Convert to an object that can be serialized to ES. SubscriptionMatcher adds the links.
         var searchQuery =
-            searchQueryService.getQueryBuilder(searchParameters, true).build()._toQuery();
+            searchQueryService.getQueryBuilder(searchParameters, true, false).build()._toQuery();
         var jsonString = JsonpUtils.toJsonString(searchQuery, new JacksonJsonpMapper());
         var mapType = new TypeToken<Map<String, Object>>() {}.getType();
         Map<String, Object> foo = gson.fromJson(jsonString, mapType);

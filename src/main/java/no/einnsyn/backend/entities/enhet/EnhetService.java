@@ -5,8 +5,10 @@ import jakarta.mail.MessagingException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -274,6 +276,19 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
       enhet.setHandteresAv(handteresAv);
     }
 
+    // Replace the linked Enhets. Each must already exist, looked up by ID or orgnummer.
+    if (dto.getLinkedToEnhet() != null) {
+      var linkedToEnhet = new LinkedHashMap<String, Enhet>();
+      for (var linkedField : dto.getLinkedToEnhet()) {
+        var linked = findOrThrow(linkedField);
+        if (linked.getId().equals(enhet.getId())) {
+          throw new BadRequestException("Enhet cannot be linked to itself");
+        }
+        linkedToEnhet.putIfAbsent(linked.getId(), linked);
+      }
+      enhet.setLinkedToEnhet(new ArrayList<>(linkedToEnhet.values()));
+    }
+
     if (dto.getVerified() != null) {
       if (!isAdmin) {
         throw new AuthorizationException("verified can only be set by admins");
@@ -391,6 +406,13 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
     dto.setHandteresAv(
         maybeExpand(enhet.getHandteresAv(), "handteresAv", expandPaths, currentPath));
 
+    // Unverified Enhets exist only for admins
+    var linkedToEnhet = enhet.getLinkedToEnhet();
+    if (linkedToEnhet != null && !isAdmin) {
+      linkedToEnhet = linkedToEnhet.stream().filter(Enhet::isVerified).toList();
+    }
+    dto.setLinkedToEnhet(maybeExpand(linkedToEnhet, "linkedToEnhet", expandPaths, currentPath));
+
     return dto;
   }
 
@@ -457,6 +479,34 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   @Transactional(readOnly = true)
   public boolean isSkjult(String enhetId) {
     return repository.isSkjult(enhetId);
+  }
+
+  /**
+   * Find the IDs of Enhets that link to any of the given Enhets through linkedToEnhet.
+   *
+   * @param enhetIds the linked Enhets
+   * @return IDs of the Enhets that link to them
+   */
+  @Transactional(readOnly = true)
+  public List<String> findIdsLinkingTo(Collection<String> enhetIds) {
+    if (enhetIds.isEmpty()) {
+      return List.of();
+    }
+    return repository.findIdsLinkingTo(enhetIds);
+  }
+
+  /**
+   * Find the Enhets that any of the given Enhets link to through linkedToEnhet.
+   *
+   * @param enhetIds the linking Enhets
+   * @return the Enhets they link to
+   */
+  @Transactional(readOnly = true)
+  public List<Enhet> findLinkedFrom(Collection<String> enhetIds) {
+    if (enhetIds == null || enhetIds.isEmpty()) {
+      return List.of();
+    }
+    return repository.findLinkedFrom(enhetIds);
   }
 
   /** Find hidden Enhet objects. */
@@ -559,6 +609,11 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
    */
   @Override
   protected void deleteEntity(Enhet enhet) throws EInnsynException {
+
+    // Remove links from Enhets that link to this one
+    for (var linking : repository.findLinkingTo(enhet)) {
+      linking.getLinkedToEnhet().remove(enhet);
+    }
 
     // Delete all underenhets
     var underenhetList = enhet.getUnderenhet();
