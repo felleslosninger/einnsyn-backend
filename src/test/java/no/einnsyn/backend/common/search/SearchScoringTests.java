@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import no.einnsyn.backend.EinnsynControllerTestBase;
 import no.einnsyn.backend.common.responses.models.PaginatedList;
 import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
@@ -157,14 +159,17 @@ class SearchScoringTests extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.CREATED, response.getStatusCode());
     oldDocDTO = gson.fromJson(response.getBody(), JournalpostDTO.class);
 
-    // Create medium recent document (1 day old) - inserted last to verify sort order != insertion
-    // order
+    // Create medium recent document - inserted last to verify sort order != insertion order.
+    // Published just before midnight UTC, so a scoring origin rounded down to the day favours it.
     journalpostJSON.put("offentligTittel", "Recency test document");
     journalpostJSON.put("journalsekvensnummer", "12");
     journalpostJSON.put("journalpostnummer", 12);
     journalpostJSON.put(
         "publisertDato",
-        ZonedDateTime.now().minusDays(1).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        ZonedDateTime.now(ZoneOffset.UTC)
+            .truncatedTo(ChronoUnit.DAYS)
+            .minusMinutes(1)
+            .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
     response = postAdmin("/saksmappe/" + saksmappeDTO.getId() + "/journalpost", journalpostJSON);
     assertEquals(HttpStatus.CREATED, response.getStatusCode());
     mediumDocDTO = gson.fromJson(response.getBody(), JournalpostDTO.class);
@@ -590,7 +595,7 @@ class SearchScoringTests extends EinnsynControllerTestBase {
     assertEquals(
         mediumDocDTO.getId(),
         searchResult.getItems().get(1).getId(),
-        "Medium recent (1 day old) document should be ranked second");
+        "Medium recent document should be ranked second");
     assertEquals(
         oldDocDTO.getId(),
         searchResult.getItems().get(2).getId(),
