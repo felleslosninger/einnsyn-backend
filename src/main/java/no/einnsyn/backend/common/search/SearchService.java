@@ -74,12 +74,15 @@ public class SearchService {
 
   private static final String SORT_BY_SCORE = "score";
 
+  // The boost is largest at the origin and decreases in both directions. We use the start of
+  // tomorrow so that newer documents get a larger boost, including those published today.
+  // This keeps the origin fixed across all pages fetched on the same day.
   private static final String RECENT_DOCUMENT_BOOST_STRING =
       """
       {
         "gauss": {
           "publisertDato": {
-            "origin": "now",
+            "origin": "now+1d/d",
             "scale": "365d",
             "decay": 0.5
           }
