@@ -5,10 +5,8 @@ import jakarta.mail.MessagingException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -34,6 +32,9 @@ import no.einnsyn.backend.entities.enhet.models.Enhet;
 import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
 import no.einnsyn.backend.entities.enhet.models.EnhetFilterParameters;
 import no.einnsyn.backend.entities.enhet.models.ListByEnhetParameters;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkRepository;
+import no.einnsyn.backend.entities.enhetlink.models.EnhetLinkDTO;
+import no.einnsyn.backend.entities.enhetlink.models.ListByEnhetLinkParameters;
 import no.einnsyn.backend.entities.innsynskrav.InnsynskravRepository;
 import no.einnsyn.backend.entities.innsynskrav.models.InnsynskravDTO;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeRepository;
@@ -42,6 +43,7 @@ import no.einnsyn.backend.entities.saksmappe.SaksmappeRepository;
 import no.einnsyn.backend.utils.IRIMatcher;
 import no.einnsyn.backend.utils.id.IdValidator;
 import no.einnsyn.backend.utils.mail.MailSenderService;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
@@ -69,6 +71,7 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   private final MoetemappeRepository moetemappeRepository;
   private final MoetesakRepository moetesakRepository;
   private final ApiKeyRepository apiKeyRepository;
+  private final EnhetLinkRepository enhetLinkRepository;
   private final MailSenderService mailSender;
   // Not final so tests can flip them on the live bean instead of paying for a context per value
   private boolean ansattportenAllowSelfRegistration;
@@ -83,6 +86,7 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
       MoetemappeRepository moetemappeRepository,
       MoetesakRepository moetesakRepository,
       ApiKeyRepository apiKeyRepository,
+      EnhetLinkRepository enhetLinkRepository,
       MailSenderService mailSender,
       @Value("${application.ansattporten.allowSelfRegistration:true}")
           boolean ansattportenAllowSelfRegistration,
@@ -97,6 +101,7 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
     this.moetemappeRepository = moetemappeRepository;
     this.moetesakRepository = moetesakRepository;
     this.apiKeyRepository = apiKeyRepository;
+    this.enhetLinkRepository = enhetLinkRepository;
     this.mailSender = mailSender;
     this.ansattportenAllowSelfRegistration = ansattportenAllowSelfRegistration;
     this.ansattportenAutoVerifySelfRegistration = ansattportenAutoVerifySelfRegistration;
@@ -276,19 +281,6 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
       enhet.setHandteresAv(handteresAv);
     }
 
-    // Replace the linked Enhets. Each must already exist, looked up by ID or orgnummer.
-    if (dto.getLinkedToEnhet() != null) {
-      var linkedToEnhet = new LinkedHashMap<String, Enhet>();
-      for (var linkedField : dto.getLinkedToEnhet()) {
-        var linked = findOrThrow(linkedField);
-        if (linked.getId().equals(enhet.getId())) {
-          throw new BadRequestException("Enhet cannot be linked to itself");
-        }
-        linkedToEnhet.putIfAbsent(linked.getId(), linked);
-      }
-      enhet.setLinkedToEnhet(new ArrayList<>(linkedToEnhet.values()));
-    }
-
     if (dto.getVerified() != null) {
       if (!isAdmin) {
         throw new AuthorizationException("verified can only be set by admins");
@@ -406,12 +398,20 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
     dto.setHandteresAv(
         maybeExpand(enhet.getHandteresAv(), "handteresAv", expandPaths, currentPath));
 
-    // Unverified Enhets exist only for admins
-    var linkedToEnhet = enhet.getLinkedToEnhet();
-    if (linkedToEnhet != null && !isAdmin) {
-      linkedToEnhet = linkedToEnhet.stream().filter(Enhet::isVerified).toList();
+    if (enhet.getId() != null) {
+      dto.setLinkedChild(
+          enhetLinkService.maybeExpand(
+              enhetLinkService.findVisibleByParent(enhet),
+              "linkedChild",
+              expandPaths,
+              currentPath));
+      dto.setLinkedParent(
+          enhetLinkService.maybeExpand(
+              enhetLinkService.findVisibleByChild(enhet),
+              "linkedParent",
+              expandPaths,
+              currentPath));
     }
-    dto.setLinkedToEnhet(maybeExpand(linkedToEnhet, "linkedToEnhet", expandPaths, currentPath));
 
     return dto;
   }
@@ -479,34 +479,6 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   @Transactional(readOnly = true)
   public boolean isSkjult(String enhetId) {
     return repository.isSkjult(enhetId);
-  }
-
-  /**
-   * Find the IDs of Enhets that link to any of the given Enhets through linkedToEnhet.
-   *
-   * @param enhetIds the linked Enhets
-   * @return IDs of the Enhets that link to them
-   */
-  @Transactional(readOnly = true)
-  public List<String> findIdsLinkingTo(Collection<String> enhetIds) {
-    if (enhetIds.isEmpty()) {
-      return List.of();
-    }
-    return repository.findIdsLinkingTo(enhetIds);
-  }
-
-  /**
-   * Find the Enhets that any of the given Enhets link to through linkedToEnhet.
-   *
-   * @param enhetIds the linking Enhets
-   * @return the Enhets they link to
-   */
-  @Transactional(readOnly = true)
-  public List<Enhet> findLinkedFrom(Collection<String> enhetIds) {
-    if (enhetIds == null || enhetIds.isEmpty()) {
-      return List.of();
-    }
-    return repository.findLinkedFrom(enhetIds);
   }
 
   /** Find hidden Enhet objects. */
@@ -610,9 +582,11 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   @Override
   protected void deleteEntity(Enhet enhet) throws EInnsynException {
 
-    // Remove links from Enhets that link to this one
-    for (var linking : repository.findLinkingTo(enhet)) {
-      linking.getLinkedToEnhet().remove(enhet);
+    // Delete links to and from this Enhet
+    try (var enhetLinkIdStream = enhetLinkRepository.streamIdByEnhet(enhet)) {
+      for (var enhetLinkId : enhetLinkIdStream.toList()) {
+        enhetLinkService.delete(enhetLinkId);
+      }
     }
 
     // Delete all underenhets
@@ -720,6 +694,43 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   public ApiKeyDTO addApiKey(String enhetId, ApiKeyDTO dto) throws EInnsynException {
     dto.setEnhet(new ExpandableField<>(enhetId));
     return apiKeyService.add(dto);
+  }
+
+  public PaginatedList<EnhetLinkDTO> listLinkedChild(String enhetId, ListByEnhetParameters query)
+      throws EInnsynException {
+    requireVisible(enhetId);
+    return enhetLinkService.list(toLinkParameters(enhetId, query, true));
+  }
+
+  public EnhetLinkDTO addLinkedChild(String enhetId, EnhetLinkDTO dto) throws EInnsynException {
+    if (dto.getParent() != null) {
+      throw new BadRequestException("parent is given by the path");
+    }
+    dto.setParent(new ExpandableField<>(enhetId));
+    return enhetLinkService.addOrApprove(dto);
+  }
+
+  public PaginatedList<EnhetLinkDTO> listLinkedParent(String enhetId, ListByEnhetParameters query)
+      throws EInnsynException {
+    requireVisible(enhetId);
+    return enhetLinkService.list(toLinkParameters(enhetId, query, false));
+  }
+
+  public EnhetLinkDTO addLinkedParent(String enhetId, EnhetLinkDTO dto) throws EInnsynException {
+    if (dto.getChild() != null) {
+      throw new BadRequestException("child is given by the path");
+    }
+    dto.setChild(new ExpandableField<>(enhetId));
+    return enhetLinkService.addOrApprove(dto);
+  }
+
+  private static ListByEnhetLinkParameters toLinkParameters(
+      String enhetId, ListByEnhetParameters query, boolean parentSide) {
+    var params = new ListByEnhetLinkParameters();
+    BeanUtils.copyProperties(query, params);
+    params.setEnhetId(enhetId);
+    params.setParentSide(parentSide);
+    return params;
   }
 
   public PaginatedList<ArkivDTO> listArkiv(String enhetId, ListByEnhetParameters query)

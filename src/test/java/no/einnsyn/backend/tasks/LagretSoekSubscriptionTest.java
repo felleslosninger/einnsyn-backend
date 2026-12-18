@@ -589,13 +589,22 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
     return gson.fromJson(response.getBody(), EnhetDTO.class);
   }
 
-  /** Link journalenhet, where the test documents are created, like an IKS to its owners. */
-  private void linkJournalenhet(String... linkedIds) throws Exception {
-    var response =
-        patchAdmin(
-            "/enhet/" + journalenhetId,
-            new JSONObject().put("linkedToEnhet", new JSONArray(List.of(linkedIds))));
+  /** Replaces the parents journalenhet is linked to. */
+  private void linkJournalenhet(String... parentIds) throws Exception {
+    var response = getAdmin("/enhet/" + journalenhetId + "/linkedParent");
     assertEquals(HttpStatus.OK, response.getStatusCode());
+    var links = new JSONObject(response.getBody()).getJSONArray("items");
+    for (var i = 0; i < links.length(); i++) {
+      var linkId = links.getJSONObject(i).getString("id");
+      assertEquals(HttpStatus.OK, deleteAdmin("/enhetLink/" + linkId).getStatusCode());
+    }
+    for (var parentId : parentIds) {
+      response =
+          postAdmin(
+              "/enhet/" + journalenhetId + "/linkedParent",
+              new JSONObject().put("parent", parentId));
+      assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    }
     resetEs();
   }
 
@@ -635,7 +644,7 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
       saksmappeIds.add(createSaksmappeFoo());
       assertEquals(0, taskTestService.getLagretSoekHitCount(lagretSoekId));
 
-      // Linked: documents from journalenhet match the LagretSoek on the municipality
+      // Linked: match
       linkJournalenhet(kommune.getId());
       saksmappeIds.add(createSaksmappeFoo());
       assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
@@ -670,10 +679,6 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
     return gson.fromJson(response.getBody(), LagretSoekDTO.class).getId();
   }
 
-  /**
-   * The links are not stored in the percolator query. A LagretSoek saved while the link exists
-   * stops matching once the link is removed.
-   */
   @SuppressWarnings("unchecked")
   @Test
   void testLagretSoekSavedWhileLinkedFollowsRemovedLink() throws Exception {
@@ -687,7 +692,7 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
       saksmappeIds.add(createSaksmappeFoo());
       assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
 
-      // Unlinked: no new hit, although the LagretSoek was saved while linked
+      // Unlinked: no new hit
       linkJournalenhet();
       saksmappeIds.add(createSaksmappeFoo());
       assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
@@ -703,10 +708,7 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
     }
   }
 
-  /**
-   * A LagretSoek excluding a municipality skips documents from Enhets linked to it, unlike a
-   * search. No frontend sends excludeAdministrativEnhet.
-   */
+  /** Unlike search, excluding a municipality also excludes the Enhets linked to it. */
   @SuppressWarnings("unchecked")
   @Test
   void testLagretSoekExcludingLinkedEnhetSkipsDocumentsFromLinkingEnhet() throws Exception {

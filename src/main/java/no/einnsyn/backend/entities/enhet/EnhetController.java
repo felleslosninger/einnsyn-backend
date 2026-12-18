@@ -16,6 +16,8 @@ import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
 import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
 import no.einnsyn.backend.entities.enhet.models.EnhetFilterParameters;
 import no.einnsyn.backend.entities.enhet.models.ListByEnhetParameters;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
+import no.einnsyn.backend.entities.enhetlink.models.EnhetLinkDTO;
 import no.einnsyn.backend.entities.innsynskrav.models.InnsynskravDTO;
 import no.einnsyn.backend.validation.expandableobject.ExpandableObject;
 import no.einnsyn.backend.validation.validationgroups.Insert;
@@ -141,6 +143,70 @@ public class EnhetController {
       throws EInnsynException {
     var responseBody = service.listInnsynskrav(id, query);
     return ResponseEntity.ok().body(responseBody);
+  }
+
+  /** List the links to units that belong to this unit, such as an IKS it owns. */
+  @GetMapping("/enhet/{id}/linkedChild")
+  public ResponseEntity<PaginatedList<EnhetLinkDTO>> listLinkedChild(
+      @Valid @PathVariable @NotNull String id, @Valid ListByEnhetParameters query)
+      throws EInnsynException {
+    var responseBody = service.listLinkedChild(id, query);
+    return ResponseEntity.ok().body(responseBody);
+  }
+
+  /**
+   * Link a unit that belongs to this unit. This unit's side is approved; the child's side is
+   * approved too if you have access to it. If the link exists, the sides you have access to are
+   * approved.
+   */
+  @PostMapping("/enhet/{id}/linkedChild")
+  public ResponseEntity<EnhetLinkDTO> addLinkedChild(
+      @Valid
+          @PathVariable
+          @NotNull
+          @ExpandableObject(service = EnhetService.class, mustExist = true)
+          ExpandableField<EnhetDTO> id,
+      @RequestBody
+          @Validated(Insert.class)
+          @ExpandableObject(service = EnhetLinkService.class, mustNotExist = true)
+          @NotNull
+          EnhetLinkDTO body)
+      throws EInnsynException {
+    var responseBody = service.addLinkedChild(id.getId(), body);
+    var location = URI.create("/enhetlink/" + responseBody.getId());
+    return ResponseEntity.created(location).body(responseBody);
+  }
+
+  /** List the links to units this unit belongs to, such as the owners of an IKS. */
+  @GetMapping("/enhet/{id}/linkedParent")
+  public ResponseEntity<PaginatedList<EnhetLinkDTO>> listLinkedParent(
+      @Valid @PathVariable @NotNull String id, @Valid ListByEnhetParameters query)
+      throws EInnsynException {
+    var responseBody = service.listLinkedParent(id, query);
+    return ResponseEntity.ok().body(responseBody);
+  }
+
+  /**
+   * Link this unit to a unit it belongs to. This unit's side is approved; the parent's side is
+   * approved too if you have access to it. If the link exists, the sides you have access to are
+   * approved.
+   */
+  @PostMapping("/enhet/{id}/linkedParent")
+  public ResponseEntity<EnhetLinkDTO> addLinkedParent(
+      @Valid
+          @PathVariable
+          @NotNull
+          @ExpandableObject(service = EnhetService.class, mustExist = true)
+          ExpandableField<EnhetDTO> id,
+      @RequestBody
+          @Validated(Insert.class)
+          @ExpandableObject(service = EnhetLinkService.class, mustNotExist = true)
+          @NotNull
+          EnhetLinkDTO body)
+      throws EInnsynException {
+    var responseBody = service.addLinkedParent(id.getId(), body);
+    var location = URI.create("/enhetlink/" + responseBody.getId());
+    return ResponseEntity.created(location).body(responseBody);
   }
 
   @GetMapping("/enhet/{id}/underenhet")

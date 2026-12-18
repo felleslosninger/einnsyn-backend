@@ -23,6 +23,7 @@ import no.einnsyn.backend.common.exceptions.models.EInnsynException;
 import no.einnsyn.backend.common.queryparameters.models.FilterParameters;
 import no.einnsyn.backend.entities.base.BaseService;
 import no.einnsyn.backend.entities.enhet.EnhetService;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeService;
 import no.einnsyn.backend.entities.saksmappe.SaksmappeService;
 import no.einnsyn.backend.validation.isodatetime.RelativeDateMath;
@@ -46,16 +47,19 @@ public class SearchQueryService {
 
   private final AuthenticationService authenticationService;
   private final EnhetService enhetService;
+  private final EnhetLinkService enhetLinkService;
   private final MoetemappeService moetemappeService;
   private final SaksmappeService saksmappeService;
 
   public SearchQueryService(
       AuthenticationService authenticationService,
       EnhetService enhetService,
+      EnhetLinkService enhetLinkService,
       MoetemappeService moetemappeService,
       SaksmappeService saksmappeService) {
     this.authenticationService = authenticationService;
     this.enhetService = enhetService;
+    this.enhetLinkService = enhetLinkService;
     this.moetemappeService = moetemappeService;
     this.saksmappeService = saksmappeService;
   }
@@ -148,14 +152,9 @@ public class SearchQueryService {
     return ids;
   }
 
-  /**
-   * Add the Enhets that link to any of the given Enhets through linkedToEnhet.
-   *
-   * @param enhetIds the linked Enhets
-   * @return the given Enhets followed by the Enhets that link to them
-   */
+  /** Adds the Enhets with approved links to any of the given Enhets. */
   private List<String> withLinkingEnhets(List<String> enhetIds) {
-    var linkingEnhetIds = enhetService.findIdsLinkingTo(enhetIds);
+    var linkingEnhetIds = enhetLinkService.findApprovedChildIds(enhetIds);
     if (linkingEnhetIds.isEmpty()) {
       return enhetIds;
     }
@@ -247,8 +246,7 @@ public class SearchQueryService {
    *
    * @param filterParameters the filter parameters
    * @param uncensored whether to exclude sensitive fields or not
-   * @param expandLinkedEnhets whether an administrativEnhet filter also covers the Enhets that link
-   *     to it. False for percolator queries, where SubscriptionMatcher adds the links instead.
+   * @param expandLinkedEnhets whether to include Enhets linked to the filtered ones
    * @return the bool query builder
    * @throws EInnsynException if an error occurs
    */

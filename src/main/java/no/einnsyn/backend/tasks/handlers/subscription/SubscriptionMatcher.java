@@ -13,6 +13,7 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import no.einnsyn.backend.entities.arkivbase.models.ArkivBaseES;
 import no.einnsyn.backend.entities.enhet.EnhetService;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
 import no.einnsyn.backend.entities.lagretsak.LagretSakRepository;
 import no.einnsyn.backend.entities.lagretsoek.LagretSoekService;
 import no.einnsyn.backend.entities.mappe.models.MappeES;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
 public class SubscriptionMatcher {
 
   private final EnhetService enhetService;
+  private final EnhetLinkService enhetLinkService;
   private final LagretSakRepository lagretSakRepository;
   private final LagretSoekService lagretSoekService;
   private final ElasticsearchClient esClient;
@@ -39,12 +41,14 @@ public class SubscriptionMatcher {
 
   public SubscriptionMatcher(
       EnhetService enhetService,
+      EnhetLinkService enhetLinkService,
       LagretSakRepository lagretSakRepository,
       LagretSoekService lagretSoekService,
       ElasticsearchClient esClient,
       Gson gson,
       @Value("${application.elasticsearch.percolatorIndex}") String percolatorIndex) {
     this.enhetService = enhetService;
+    this.enhetLinkService = enhetLinkService;
     this.lagretSakRepository = lagretSakRepository;
     this.lagretSoekService = lagretSoekService;
     this.esClient = esClient;
@@ -100,16 +104,11 @@ public class SubscriptionMatcher {
     }
   }
 
-  /**
-   * Add the Enhets the document's Enhets link to, so a saved search on them matches the document.
-   * Only the percolated copy is changed.
-   *
-   * @param document the document to match
-   * @return the document as JSON, with the linked Enhets added
-   */
+  /** Adds the Enhets the document's Enhets link to, so saved searches on them match. */
   private JsonObject withLinkedEnhets(ArkivBaseES document) {
     var json = gson.toJsonTree(document).getAsJsonObject();
-    var linkedEnhets = enhetService.findLinkedFrom(document.getAdministrativEnhetTransitive());
+    var linkedEnhets =
+        enhetLinkService.findApprovedParents(document.getAdministrativEnhetTransitive());
     if (linkedEnhets.isEmpty()) {
       return json;
     }
