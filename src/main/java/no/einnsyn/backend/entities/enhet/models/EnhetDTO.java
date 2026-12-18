@@ -154,20 +154,14 @@ public class EnhetDTO extends BaseDTO {
   @Valid
   protected ExpandableField<EnhetDTO> parent;
 
-  /**
-   * Links to units that belong to this unit outside the hierarchy, such as an IKS this unit owns.
-   * Pending links are listed only for admins and for those with access to one of the two units.
-   */
+  /** Links to units that belong to this unit outside the hierarchy, such as an IKS it owns. */
   @ExpandableObject(
       service = EnhetLinkService.class,
       groups = {Insert.class, Update.class})
   @Null(groups = {Insert.class, Update.class})
   protected List<@Valid ExpandableField<EnhetLinkDTO>> linkedChild;
 
-  /**
-   * Links to units this unit belongs to outside the hierarchy, such as the owners of an IKS.
-   * Pending links are listed only for admins and for those with access to one of the two units.
-   */
+  /** Links to units this unit belongs to outside the hierarchy, such as the owners of an IKS. */
   @ExpandableObject(
       service = EnhetLinkService.class,
       groups = {Insert.class, Update.class})

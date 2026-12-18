@@ -145,7 +145,6 @@ public class EnhetController {
     return ResponseEntity.ok().body(responseBody);
   }
 
-  /** List the links to units that belong to this unit, such as an IKS it owns. */
   @GetMapping("/enhet/{id}/linkedChild")
   public ResponseEntity<PaginatedList<EnhetLinkDTO>> listLinkedChild(
       @Valid @PathVariable @NotNull String id, @Valid ListByEnhetParameters query)
@@ -154,11 +153,6 @@ public class EnhetController {
     return ResponseEntity.ok().body(responseBody);
   }
 
-  /**
-   * Link a unit that belongs to this unit. This unit's side is approved; the child's side is
-   * approved too if you have access to it. If the link exists, the sides you have access to are
-   * approved.
-   */
   @PostMapping("/enhet/{id}/linkedChild")
   public ResponseEntity<EnhetLinkDTO> addLinkedChild(
       @Valid
@@ -177,7 +171,6 @@ public class EnhetController {
     return ResponseEntity.created(location).body(responseBody);
   }
 
-  /** List the links to units this unit belongs to, such as the owners of an IKS. */
   @GetMapping("/enhet/{id}/linkedParent")
   public ResponseEntity<PaginatedList<EnhetLinkDTO>> listLinkedParent(
       @Valid @PathVariable @NotNull String id, @Valid ListByEnhetParameters query)
@@ -186,11 +179,6 @@ public class EnhetController {
     return ResponseEntity.ok().body(responseBody);
   }
 
-  /**
-   * Link this unit to a unit it belongs to. This unit's side is approved; the parent's side is
-   * approved too if you have access to it. If the link exists, the sides you have access to are
-   * approved.
-   */
   @PostMapping("/enhet/{id}/linkedParent")
   public ResponseEntity<EnhetLinkDTO> addLinkedParent(
       @Valid
