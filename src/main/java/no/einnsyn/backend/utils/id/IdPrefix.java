@@ -16,6 +16,7 @@ public class IdPrefix {
           Map.entry("Dokumentbeskrivelse", "db"),
           Map.entry("Dokumentobjekt", "do"),
           Map.entry("Enhet", "enh"),
+          Map.entry("EnhetLink", "enhlnk"),
           Map.entry("Identifikator", "ide"),
           Map.entry("Innsynskrav", "ikd"),
           Map.entry("InnsynskravBestilling", "ik"),

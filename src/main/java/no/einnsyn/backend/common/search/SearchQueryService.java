@@ -23,6 +23,7 @@ import no.einnsyn.backend.common.exceptions.models.EInnsynException;
 import no.einnsyn.backend.common.queryparameters.models.FilterParameters;
 import no.einnsyn.backend.entities.base.BaseService;
 import no.einnsyn.backend.entities.enhet.EnhetService;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeService;
 import no.einnsyn.backend.entities.saksmappe.SaksmappeService;
 import no.einnsyn.backend.validation.isodatetime.RelativeDateMath;
@@ -46,16 +47,19 @@ public class SearchQueryService {
 
   private final AuthenticationService authenticationService;
   private final EnhetService enhetService;
+  private final EnhetLinkService enhetLinkService;
   private final MoetemappeService moetemappeService;
   private final SaksmappeService saksmappeService;
 
   public SearchQueryService(
       AuthenticationService authenticationService,
       EnhetService enhetService,
+      EnhetLinkService enhetLinkService,
       MoetemappeService moetemappeService,
       SaksmappeService saksmappeService) {
     this.authenticationService = authenticationService;
     this.enhetService = enhetService;
+    this.enhetLinkService = enhetLinkService;
     this.moetemappeService = moetemappeService;
     this.saksmappeService = saksmappeService;
   }
@@ -148,6 +152,17 @@ public class SearchQueryService {
     return ids;
   }
 
+  /** Adds the Enhets with approved links to any of the given Enhets. */
+  private List<String> withLinkingEnhets(List<String> enhetIds) {
+    var linkingEnhetIds = enhetLinkService.findApprovedChildIds(enhetIds);
+    if (linkingEnhetIds.isEmpty()) {
+      return enhetIds;
+    }
+    var result = new ArrayList<>(enhetIds);
+    result.addAll(linkingEnhetIds);
+    return result;
+  }
+
   /**
    * Adds a filter to the bool query.
    *
@@ -222,6 +237,21 @@ public class SearchQueryService {
    * @throws EInnsynException if an error occurs
    */
   public BoolQuery.Builder getQueryBuilder(FilterParameters filterParameters, boolean uncensored)
+      throws EInnsynException {
+    return getQueryBuilder(filterParameters, uncensored, true);
+  }
+
+  /**
+   * Build a ES Query from the given search parameters.
+   *
+   * @param filterParameters the filter parameters
+   * @param uncensored whether to exclude sensitive fields or not
+   * @param expandLinkedEnhets whether to include Enhets linked to the filtered ones
+   * @return the bool query builder
+   * @throws EInnsynException if an error occurs
+   */
+  public BoolQuery.Builder getQueryBuilder(
+      FilterParameters filterParameters, boolean uncensored, boolean expandLinkedEnhets)
       throws EInnsynException {
     var rootBoolQueryBuilder = new BoolQuery.Builder();
 
@@ -358,9 +388,12 @@ public class SearchQueryService {
         "møtesakssekvensnummer",
         filterParameters.getMoetesakssekvensnummer());
 
-    // Matches against administrativEnhet or children
+    // Matches against administrativEnhet or children, and Enhets that link to them
     if (filterParameters.getAdministrativEnhet() != null) {
       var enhetList = resolveIds(enhetService, "Enhet", filterParameters.getAdministrativEnhet());
+      if (expandLinkedEnhets) {
+        enhetList = withLinkingEnhets(enhetList);
+      }
       addFilter(rootBoolQueryBuilder, "administrativEnhetTransitive", enhetList);
     }
 
@@ -371,7 +404,7 @@ public class SearchQueryService {
       addFilter(rootBoolQueryBuilder, "administrativEnhet", enhetList);
     }
 
-    // Exclude documents from given administrativEnhet or children
+    // Exclude documents from given administrativEnhet or children, but not from linking Enhets
     if (filterParameters.getExcludeAdministrativEnhet() != null) {
       var enhetList =
           resolveIds(enhetService, "Enhet", filterParameters.getExcludeAdministrativEnhet());

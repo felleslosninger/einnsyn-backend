@@ -5,12 +5,15 @@ import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import co.elastic.clients.json.JsonData;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import java.io.StringReader;
+import java.util.LinkedHashSet;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import no.einnsyn.backend.entities.arkivbase.models.ArkivBaseES;
-import no.einnsyn.backend.entities.base.models.BaseES;
 import no.einnsyn.backend.entities.enhet.EnhetService;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
 import no.einnsyn.backend.entities.lagretsak.LagretSakRepository;
 import no.einnsyn.backend.entities.lagretsoek.LagretSoekService;
 import no.einnsyn.backend.entities.mappe.models.MappeES;
@@ -28,6 +31,7 @@ import org.springframework.stereotype.Component;
 public class SubscriptionMatcher {
 
   private final EnhetService enhetService;
+  private final EnhetLinkService enhetLinkService;
   private final LagretSakRepository lagretSakRepository;
   private final LagretSoekService lagretSoekService;
   private final ElasticsearchClient esClient;
@@ -37,12 +41,14 @@ public class SubscriptionMatcher {
 
   public SubscriptionMatcher(
       EnhetService enhetService,
+      EnhetLinkService enhetLinkService,
       LagretSakRepository lagretSakRepository,
       LagretSoekService lagretSoekService,
       ElasticsearchClient esClient,
       Gson gson,
       @Value("${application.elasticsearch.percolatorIndex}") String percolatorIndex) {
     this.enhetService = enhetService;
+    this.enhetLinkService = enhetLinkService;
     this.lagretSakRepository = lagretSakRepository;
     this.lagretSoekService = lagretSoekService;
     this.esClient = esClient;
@@ -77,7 +83,7 @@ public class SubscriptionMatcher {
       // Inserts are accessible, BaseService.index only marks a document once it is
       if (event.isInsert()) {
         log.debug("Match against search subscriptions: {}", document.getId());
-        handleSearch(document);
+        handleSearch(arkivBaseDocument);
       }
     }
   }
@@ -98,18 +104,52 @@ public class SubscriptionMatcher {
     }
   }
 
+  /** Adds the Enhets the document's Enhets link to, so saved searches on them match. */
+  private JsonObject withLinkedEnhets(ArkivBaseES document) {
+    var json = gson.toJsonTree(document).getAsJsonObject();
+    var linkedEnhets =
+        enhetLinkService.findApprovedParents(document.getAdministrativEnhetTransitive());
+    if (linkedEnhets.isEmpty()) {
+      return json;
+    }
+
+    var administrativEnhetTransitive = new LinkedHashSet<String>();
+    var arkivskaperTransitive = new LinkedHashSet<String>();
+    if (document.getAdministrativEnhetTransitive() != null) {
+      administrativEnhetTransitive.addAll(document.getAdministrativEnhetTransitive());
+    }
+    if (document.getArkivskaperTransitive() != null) {
+      arkivskaperTransitive.addAll(document.getArkivskaperTransitive());
+    }
+    for (var linkedEnhet : linkedEnhets) {
+      administrativEnhetTransitive.add(linkedEnhet.getId());
+      if (linkedEnhet.getIri() != null) {
+        arkivskaperTransitive.add(linkedEnhet.getIri());
+      }
+    }
+    json.add("administrativEnhetTransitive", toJsonArray(administrativEnhetTransitive));
+    json.add("arkivskaperTransitive", toJsonArray(arkivskaperTransitive));
+    return json;
+  }
+
+  private static JsonArray toJsonArray(Iterable<String> values) {
+    var array = new JsonArray();
+    values.forEach(array::add);
+    return array;
+  }
+
   /**
-   * Match BaseES documents against percolator queries.
+   * Match ArkivBaseES documents against percolator queries.
    *
    * @param document the document to match against percolator queries
    */
-  private void handleSearch(BaseES document) {
+  private void handleSearch(ArkivBaseES document) {
 
     // Filter by "søk" type (the old API also saves percolate searches for *mappe)
     var termQuery = Query.of(q -> q.term(t -> t.field("abonnement_type").value("søk")));
 
     // Percolate query
-    var documentString = gson.toJson(document);
+    var documentString = gson.toJson(withLinkedEnhets(document));
     var documentJsonData = JsonData.from(new StringReader(documentString));
     var percolateQuery =
         Query.of(q -> q.percolate(p -> p.field("query").document(documentJsonData)));

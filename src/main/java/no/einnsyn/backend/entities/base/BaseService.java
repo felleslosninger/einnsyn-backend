@@ -47,6 +47,7 @@ import no.einnsyn.backend.entities.bruker.BrukerService;
 import no.einnsyn.backend.entities.dokumentbeskrivelse.DokumentbeskrivelseService;
 import no.einnsyn.backend.entities.dokumentobjekt.DokumentobjektService;
 import no.einnsyn.backend.entities.enhet.EnhetService;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
 import no.einnsyn.backend.entities.identifikator.IdentifikatorService;
 import no.einnsyn.backend.entities.innsynskrav.InnsynskravService;
 import no.einnsyn.backend.entities.innsynskravbestilling.InnsynskravBestillingService;
@@ -110,6 +111,7 @@ public abstract class BaseService<O extends Base, D extends BaseDTO> {
   @Lazy @Autowired protected DokumentbeskrivelseService dokumentbeskrivelseService;
   @Lazy @Autowired protected DokumentobjektService dokumentobjektService;
   @Lazy @Autowired protected EnhetService enhetService;
+  @Lazy @Autowired protected EnhetLinkService enhetLinkService;
   @Lazy @Autowired protected IdentifikatorService identifikatorService;
   @Lazy @Autowired protected InnsynskravBestillingService innsynskravBestillingService;
   @Lazy @Autowired protected InnsynskravService innsynskravService;
