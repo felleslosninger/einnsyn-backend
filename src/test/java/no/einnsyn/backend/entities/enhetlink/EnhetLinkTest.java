@@ -98,7 +98,12 @@ class EnhetLinkTest extends EinnsynControllerTestBase {
     assertNotNull(link.getChildApproved());
     assertNull(link.getParentApproved());
 
-    var response =
+    // As stored, since the database keeps fewer decimals than the clock
+    var response = get("/enhetLink/" + link.getId(), journalenhet2Key);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var stored = gson.fromJson(response.getBody(), EnhetLinkDTO.class);
+
+    response =
         patch(
             "/enhetLink/" + link.getId(),
             new JSONObject().put("parentApproved", APPROVED),
@@ -115,7 +120,7 @@ class EnhetLinkTest extends EinnsynControllerTestBase {
     var approved = gson.fromJson(response.getBody(), EnhetLinkDTO.class);
     assertNotNull(approved.getParentApproved());
     assertFalse(approved.getParentApproved().startsWith("2020"));
-    assertEquals(link.getChildApproved(), approved.getChildApproved());
+    assertEquals(stored.getChildApproved(), approved.getChildApproved());
 
     response =
         patch(
