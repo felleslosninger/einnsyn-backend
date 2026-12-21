@@ -87,6 +87,10 @@ public class EnhetLinkService extends BaseService<EnhetLink, EnhetLinkDTO> {
       if (child.getId().equals(parent.getId())) {
         throw new BadRequestException("An Enhet cannot be linked to itself");
       }
+      if (enhetService.isAncestorOf(parent.getId(), child.getId())
+          || enhetService.isAncestorOf(child.getId(), parent.getId())) {
+        throw new BadRequestException("An Enhet cannot be linked within its own hierarchy");
+      }
       link.setChild(child);
       link.setParent(parent);
 

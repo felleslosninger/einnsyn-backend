@@ -237,6 +237,24 @@ class EnhetLinkTest extends EinnsynControllerTestBase {
             "/enhet/" + journalenhet2Id + "/linkedParent",
             new JSONObject().put("parent", kommune.getId()).put("child", journalenhetId));
     assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+
+    // A link within the hierarchy would count the same documents twice
+    var underenhetJSON = getEnhetJSON();
+    underenhetJSON.put("parent", kommune.getId());
+    response = postAdmin("/enhet", underenhetJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var underenhet = gson.fromJson(response.getBody(), EnhetDTO.class);
+    response =
+        postAdmin(
+            "/enhet/" + underenhet.getId() + "/linkedParent",
+            new JSONObject().put("parent", kommune.getId()));
+    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    response =
+        postAdmin(
+            "/enhet/" + kommune.getId() + "/linkedParent",
+            new JSONObject().put("parent", underenhet.getId()));
+    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    deleteAdmin("/enhet/" + underenhet.getId());
   }
 
   @Test
