@@ -665,11 +665,14 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
     }
   }
 
-  private String saveLagretSoek(String parameter, String enhetId) throws Exception {
+  /** Saves a LagretSoek with the given pairs of parameter and Enhet id. */
+  private String saveLagretSoek(String... parametersAndEnhetIds) throws Exception {
     var lagretSoekJSON = getLagretSoekJSON();
-    lagretSoekJSON
-        .getJSONObject("searchParameters")
-        .put(parameter, new JSONArray(List.of(enhetId)));
+    for (var i = 0; i < parametersAndEnhetIds.length; i += 2) {
+      lagretSoekJSON
+          .getJSONObject("searchParameters")
+          .put(parametersAndEnhetIds[i], new JSONArray(List.of(parametersAndEnhetIds[i + 1])));
+    }
     var response =
         post("/bruker/" + brukerDTO.getId() + "/lagretSoek", lagretSoekJSON, accessToken);
     assertEquals(HttpStatus.CREATED, response.getStatusCode());
@@ -708,22 +711,28 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
     }
   }
 
-  /** Unlike search, excluding a municipality also excludes the Enhets linked to it. */
+  /** As in search, excluding one owner keeps the documents linked to another owner. */
   @SuppressWarnings("unchecked")
   @Test
-  void testLagretSoekExcludingLinkedEnhetSkipsDocumentsFromLinkingEnhet() throws Exception {
+  void testLagretSoekExcludingOneOwnerMatchesLikeSearch() throws Exception {
     var kommune = createVerifiedKommune();
+    var otherKommune = createVerifiedKommune();
     var saksmappeIds = new ArrayList<String>();
     String lagretSoekId = null;
     try {
-      lagretSoekId = saveLagretSoek("excludeAdministrativEnhet", kommune.getId());
+      lagretSoekId =
+          saveLagretSoek(
+              "administrativEnhet",
+              kommune.getId(),
+              "excludeAdministrativEnhet",
+              otherKommune.getId());
 
-      // Not linked: matches
+      // Not linked: no hit
       saksmappeIds.add(createSaksmappeFoo());
-      assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
+      assertEquals(0, taskTestService.getLagretSoekHitCount(lagretSoekId));
 
-      // Linked: excluded
-      linkJournalenhet(kommune.getId());
+      // Linked to both: hit
+      linkJournalenhet(kommune.getId(), otherKommune.getId());
       saksmappeIds.add(createSaksmappeFoo());
       assertEquals(1, taskTestService.getLagretSoekHitCount(lagretSoekId));
     } finally {
@@ -735,6 +744,7 @@ class LagretSoekSubscriptionTest extends EinnsynControllerTestBase {
         delete("/lagretSoek/" + lagretSoekId, accessToken);
       }
       deleteAdmin("/enhet/" + kommune.getId());
+      deleteAdmin("/enhet/" + otherKommune.getId());
     }
   }
 

@@ -8,7 +8,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.StringReader;
-import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import no.einnsyn.backend.entities.arkivbase.models.ArkivBaseES;
@@ -104,37 +104,40 @@ public class SubscriptionMatcher {
     }
   }
 
-  /** Adds the Enhets the document's Enhets link to, so saved searches on them match. */
-  private JsonObject withLinkedEnhets(ArkivBaseES document) {
+  /**
+   * The document, and one copy per Enhet its Enhets link to. A saved search on a linked Enhet
+   * matches its copy, while excluding a linked Enhet does not exclude the document, as in search.
+   */
+  private List<JsonData> withLinkedEnhets(ArkivBaseES document) {
     var json = gson.toJsonTree(document).getAsJsonObject();
-    var linkedEnhets =
-        enhetLinkService.findApprovedParents(document.getAdministrativEnhetTransitive());
-    if (linkedEnhets.isEmpty()) {
-      return json;
-    }
-
-    var administrativEnhetTransitive = new LinkedHashSet<String>();
-    var arkivskaperTransitive = new LinkedHashSet<String>();
-    if (document.getAdministrativEnhetTransitive() != null) {
-      administrativEnhetTransitive.addAll(document.getAdministrativEnhetTransitive());
-    }
-    if (document.getArkivskaperTransitive() != null) {
-      arkivskaperTransitive.addAll(document.getArkivskaperTransitive());
-    }
-    for (var linkedEnhet : linkedEnhets) {
-      administrativEnhetTransitive.add(linkedEnhet.getId());
+    var documents = new ArrayList<JsonData>();
+    documents.add(toJsonData(json));
+    for (var linkedEnhet :
+        enhetLinkService.findApprovedParents(document.getAdministrativEnhetTransitive())) {
+      var copy = json.deepCopy();
+      copy.add(
+          "administrativEnhetTransitive",
+          withValue(document.getAdministrativEnhetTransitive(), linkedEnhet.getId()));
       if (linkedEnhet.getIri() != null) {
-        arkivskaperTransitive.add(linkedEnhet.getIri());
+        copy.add(
+            "arkivskaperTransitive",
+            withValue(document.getArkivskaperTransitive(), linkedEnhet.getIri()));
       }
+      documents.add(toJsonData(copy));
     }
-    json.add("administrativEnhetTransitive", toJsonArray(administrativEnhetTransitive));
-    json.add("arkivskaperTransitive", toJsonArray(arkivskaperTransitive));
-    return json;
+    return documents;
   }
 
-  private static JsonArray toJsonArray(Iterable<String> values) {
+  private JsonData toJsonData(JsonObject json) {
+    return JsonData.from(new StringReader(gson.toJson(json)));
+  }
+
+  private static JsonArray withValue(List<String> values, String value) {
     var array = new JsonArray();
-    values.forEach(array::add);
+    if (values != null) {
+      values.forEach(array::add);
+    }
+    array.add(value);
     return array;
   }
 
@@ -149,10 +152,8 @@ public class SubscriptionMatcher {
     var termQuery = Query.of(q -> q.term(t -> t.field("abonnement_type").value("søk")));
 
     // Percolate query
-    var documentString = gson.toJson(withLinkedEnhets(document));
-    var documentJsonData = JsonData.from(new StringReader(documentString));
-    var percolateQuery =
-        Query.of(q -> q.percolate(p -> p.field("query").document(documentJsonData)));
+    var documents = withLinkedEnhets(document);
+    var percolateQuery = Query.of(q -> q.percolate(p -> p.field("query").documents(documents)));
 
     // Combine queries
     var query = Query.of(q -> q.bool(b -> b.must(percolateQuery, termQuery)));
