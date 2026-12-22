@@ -8,6 +8,7 @@ import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
 import no.einnsyn.backend.authentication.AuthenticationConfiguration; // For header names
 import no.einnsyn.backend.authentication.EInnsynAuthentication;
+import no.einnsyn.backend.authentication.JwtFilter;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.core.AuthenticationException;
@@ -20,9 +21,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class ApiKeyFilter extends OncePerRequestFilter {
 
   private final AuthenticationManager apiKeyAuthenticationManager;
+  private final JwtFilter jwtFilter;
 
-  public ApiKeyFilter(ApiKeyAuthenticationProvider apiKeyAuthenticationProvider) {
+  public ApiKeyFilter(
+      ApiKeyAuthenticationProvider apiKeyAuthenticationProvider, JwtFilter jwtFilter) {
     this.apiKeyAuthenticationManager = new ProviderManager(apiKeyAuthenticationProvider);
+    this.jwtFilter = jwtFilter;
   }
 
   @Override
@@ -48,9 +52,18 @@ public class ApiKeyFilter extends OncePerRequestFilter {
 
     // Create an unauthenticated token with ApiKeyCredentials
     var authenticationRequest = new EInnsynAuthentication(credentials);
+    var bearerToken = JwtFilter.getBearerToken(request);
 
     try {
+      if (bearerToken != null && credentials.getActingAs() != null) {
+        throw new AuthenticationException("ACTING-AS can not be used with a bearer token") {};
+      }
+
+      // The key must be valid even when the bearer token decides who the caller is
       var authenticationResult = apiKeyAuthenticationManager.authenticate(authenticationRequest);
+      if (bearerToken != null) {
+        authenticationResult = jwtFilter.authenticate(bearerToken);
+      }
       SecurityContextHolder.getContext().setAuthentication(authenticationResult);
       log.trace("API Key authentication successful for: {}", authenticationResult.getName());
     } catch (AuthenticationException e) {

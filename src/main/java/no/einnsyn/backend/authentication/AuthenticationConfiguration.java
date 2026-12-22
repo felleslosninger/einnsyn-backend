@@ -1,13 +1,12 @@
 package no.einnsyn.backend.authentication;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Optional;
 import no.einnsyn.backend.authentication.apikey.ApiKeyFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -35,8 +34,8 @@ public class AuthenticationConfiguration {
   }
 
   /**
-   * Security Filter Chain for API Key Authentication. This chain is attempted first for requests
-   * containing the API-KEY header.
+   * Handles requests with an {@code API-KEY} header. If a bearer token is also present, the key
+   * identifies the application for rate limiting and the token authenticates the caller.
    */
   @Bean
   @Order(1)
@@ -57,19 +56,12 @@ public class AuthenticationConfiguration {
     return http.build();
   }
 
-  /**
-   * Security Filter Chain for JWT Bearer Token Authentication. This chain is attempted if the API
-   * Key chain did not match or did not authenticate. It specifically looks for the Authorization:
-   * Bearer header.
-   */
+  /** Authenticates requests with a bearer token and no {@code API-KEY} header. */
   @Bean
   @Order(2)
   public SecurityFilterChain jwtAuthentication(HttpSecurity http) throws Exception {
 
-    http.securityMatcher((HttpServletRequest request) ->
-            Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
-                .map(h -> h.toUpperCase().startsWith("BEARER "))
-                .orElse(false))
+    http.securityMatcher((HttpServletRequest request) -> JwtFilter.getBearerToken(request) != null)
         .csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -82,10 +74,22 @@ public class AuthenticationConfiguration {
     return http.build();
   }
 
-  /**
-   * This filter chain allows all requests, without setting any authentication. Authorization will
-   * be handled by the controllers.
-   */
+  // Disable servlet registration so each filter runs only in its security chain.
+  @Bean
+  FilterRegistrationBean<ApiKeyFilter> apiKeyFilterRegistration(ApiKeyFilter filter) {
+    var registration = new FilterRegistrationBean<>(filter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
+  @Bean
+  FilterRegistrationBean<JwtFilter> jwtFilterRegistration(JwtFilter filter) {
+    var registration = new FilterRegistrationBean<>(filter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
+  /** Passes remaining requests to controllers for authorization. */
   @Bean
   @Order(Ordered.LOWEST_PRECEDENCE)
   SecurityFilterChain allowAll(HttpSecurity http) throws Exception {

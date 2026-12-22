@@ -11,6 +11,7 @@ import no.einnsyn.backend.authentication.bruker.BrukerAuthenticationProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -26,24 +27,27 @@ public class JwtFilter extends OncePerRequestFilter {
     this.authenticationManager = new ProviderManager(brukerProvider, ansattportenProvider);
   }
 
+  /** The token from an "Authorization: Bearer" header, or null. */
+  public static String getBearerToken(HttpServletRequest request) {
+    return Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
+        .filter(header -> header.toUpperCase().startsWith("BEARER "))
+        .map(header -> header.substring(7))
+        .orElse(null);
+  }
+
+  public Authentication authenticate(String token) throws AuthenticationException {
+    return authenticationManager.authenticate(new EInnsynAuthentication(null, token, null));
+  }
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
 
-    // Extract the bearer token from the Authorization header
-    var token =
-        Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
-            .filter(header -> header.toUpperCase().startsWith("BEARER "))
-            .map(header -> header.substring(7))
-            .orElse(null);
-
+    var token = getBearerToken(request);
     if (token != null) {
-      var authenticationRequest = new EInnsynAuthentication(null, token, null);
-
       try {
-        var authenticationResult = authenticationManager.authenticate(authenticationRequest);
-        SecurityContextHolder.getContext().setAuthentication(authenticationResult);
+        SecurityContextHolder.getContext().setAuthentication(authenticate(token));
       } catch (AuthenticationException e) {
         SecurityContextHolder.clearContext();
         logger.debug("Authentication request for token failed: " + e.getMessage());

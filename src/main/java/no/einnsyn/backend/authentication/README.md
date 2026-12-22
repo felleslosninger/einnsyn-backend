@@ -1,31 +1,58 @@
 # Authentication
 
-This folder contains all configuration related to authentication. The application has two kinds of authentication:
+Use `GET /me` to check the caller's identity.
 
 ## API key
-API keys are used by public bodies to publish and manage their own data. An API key is linked to one organization, and when authenticated using an API key, you have access to everything owned by that organization, and sub-organizations.
 
-API key authentication is done by adding a request header named `API-KEY` containing the key:
+Set `API_KEY` to a key with one of these access levels.
 
-```
-curl -H "API-KEY: secret_..." https://api.einnsyn.no/
-```
+- `write` (default) grants the permissions of the linked user (`Bruker`) or organization (`Enhet`). Organization access includes subunits.
+- `public` grants the same access as an anonymous request.
 
-## Username/password
-Users can create private accounts where they can handle things like access requests and saved searches. You can authenticate as a user using Oauth 2.0:
-
-```
-curl -X POST https://api.einnsyn.no/auth/token \
-     -H "Content-Type: application/json" \
-     -d '{"username": "user@example.com", "password": "password"}'
+```sh
+curl https://api.einnsyn.no/me -H "API-KEY: $API_KEY"
 ```
 
+## User login
+
+Exchange the user's email and password for a bearer token.
+
+```sh
+curl https://api.einnsyn.no/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{"username": "user@example.com", "password": "password"}'
 ```
-curl -X GET https://api.einnsyn.no \
-     -H "Authorization: Bearer access_token"
+
+Set `TOKEN` to the value of `token` in the response.
+
+```sh
+curl https://api.einnsyn.no/me -H "Authorization: Bearer $TOKEN"
+```
+
+## API key with a bearer token
+
+- The **API key** identifies the application for rate limiting. The reverse proxy allows more requests for high-volume keys.
+- The **bearer token** alone determines the caller's identity and permissions.
+
+The API returns `401` if either credential is invalid or the request includes `ACTING-AS`.
+
+```sh
+curl https://api.einnsyn.no/me \
+  -H "API-KEY: $API_KEY" \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Ansattporten
-Employees can authenticate on behalf of a public body using [Ansattporten](https://docs.digdir.no/docs/idporten/oidc/ansattporten_guide.html). The token's authorized orgnummer is resolved to an Enhet, which gives the same access as an API key for that Enhet.
 
-If no verified Enhet exists for the orgnummer, the principal carries only the orgnummer. Such a principal can self-register an Enhet under a top node (when `application.ansattporten.allowSelfRegistration` is enabled), and can read and maintain that Enhet while it waits for verification. Unverified Enhets are invisible to everyone but admins and cannot publish data or hold API keys. `/me` still reports the id of such an Enhet, and the Enhet can read its own `verified` flag, so a client can tell an unregistered orgnummer from one awaiting verification. An admin verifies by setting `verified: true` on the Enhet; a notification is sent to `application.enhet.verificationNotificationEmail` on self-registration. With `application.ansattporten.autoVerifySelfRegistration` enabled, self-registered Enhets are verified on insert and no notification is sent.
+Employees can use an [Ansattporten](https://docs.digdir.no/docs/idporten/oidc/ansattporten_guide.html) bearer token to act on behalf of public bodies. Each authorized organization number (`orgnummer`) grants write access to the matching verified `Enhet` and its subunits.
+
+`GET /me` returns the first verified match. If none exists, it returns the first authorized `orgnummer`.
+
+### Self-registration
+
+- If `/me` returns no `id`, the organization is unregistered. Use `POST /enhet` to register it under a top node if `application.ansattporten.allowSelfRegistration` is enabled.
+- If `/me` returns an `id`, check `verified` with `GET /enhet/{id}`.
+
+Until verification, only the organization and admins can view or update the record. The organization cannot publish data, create API keys or add subunits.
+
+Self-registration sends a verification request to `application.enhet.verificationNotificationEmail` if configured. An admin approves the registration by setting `verified` to `true`. Enabling `application.ansattporten.autoVerifySelfRegistration` skips the email and verifies the organization immediately.
