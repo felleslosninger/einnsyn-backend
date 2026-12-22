@@ -5,7 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Optional;
 import no.einnsyn.backend.authentication.ansattporten.AnsattportenAuthenticationProvider;
 import no.einnsyn.backend.authentication.bruker.BrukerAuthenticationProvider;
 import org.springframework.http.HttpHeaders;
@@ -27,12 +26,18 @@ public class JwtFilter extends OncePerRequestFilter {
     this.authenticationManager = new ProviderManager(brukerProvider, ansattportenProvider);
   }
 
-  /** The token from an "Authorization: Bearer" header, or null. */
+  /** Returns the token, even if empty, or null if the Bearer scheme is absent. */
   public static String getBearerToken(HttpServletRequest request) {
-    return Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
-        .filter(header -> header.toUpperCase().startsWith("BEARER "))
-        .map(header -> header.substring(7))
-        .orElse(null);
+    var header = request.getHeader(HttpHeaders.AUTHORIZATION);
+    if (header == null) {
+      return null;
+    }
+
+    var parts = header.split("\\s+", 2);
+    if (!"Bearer".equalsIgnoreCase(parts[0])) {
+      return null;
+    }
+    return parts.length == 2 ? parts[1] : "";
   }
 
   public Authentication authenticate(String token) throws AuthenticationException {

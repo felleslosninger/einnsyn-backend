@@ -319,6 +319,10 @@ class ApiKeyAuthenticationTest extends EinnsynControllerTestBase {
     assertEquals("Bruker", authInfo.getType());
     assertEquals(brukerDTO.getEmail(), authInfo.getEmail());
 
+    var apiKeysPath = "/enhet/" + journalenhetId + "/apiKey";
+    assertEquals(HttpStatus.OK, get(apiKeysPath, journalenhetKey).getStatusCode());
+    assertEquals(HttpStatus.FORBIDDEN, get(apiKeysPath, headers).getStatusCode());
+
     // An invalid key is rejected, even with a valid token
     headers = getAuthHeaders("secret_wrongKey");
     headers.setBearerAuth(brukerToken);
@@ -335,6 +339,18 @@ class ApiKeyAuthenticationTest extends EinnsynControllerTestBase {
     assertEquals(HttpStatus.UNAUTHORIZED, get("/me", headers).getStatusCode());
 
     assertEquals(HttpStatus.OK, deleteAdmin("/bruker/" + brukerDTO.getId()).getStatusCode());
+  }
+
+  @Test
+  void testEmptyBearerToken() throws Exception {
+    var headers = getAuthHeaders(journalenhetKey);
+    headers.setBearerAuth("");
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/me", headers).getStatusCode());
+
+    // A bare scheme must also fail on a public endpoint without an API key.
+    headers = new HttpHeaders();
+    headers.set(HttpHeaders.AUTHORIZATION, "Bearer");
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/enhet", headers).getStatusCode());
   }
 
   private HttpHeaders getActingAsHeaders(String authKey, String actingAsId) {
