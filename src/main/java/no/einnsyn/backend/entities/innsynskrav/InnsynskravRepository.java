@@ -103,25 +103,92 @@ public interface InnsynskravRepository
       """)
   Slice<Innsynskrav> paginateDesc(Bruker bruker, String pivot, Pageable pageable);
 
+  /**
+   * Submitted Innsynskrav to any Enhet in `enhetIds`, ordered by (submittedAt, id). Verification
+   * sets submittedAt, so a late order lands after the rows a client has already paged past. Each
+   * Enhet gets its own top-N range scan on (enhet__id, submitted_at, _id), and only those
+   * candidates are merged and sorted. The pivot is left out of the first page so that it is always
+   * an index condition. Innsynskrav whose Journalpost is deleted are left out.
+   */
   @Query(
       """
       SELECT o FROM Innsynskrav o
-      JOIN o.journalpost j
-      WHERE j.journalenhet = :enhet
-      AND o.id >= COALESCE(:pivot, o.id)
-      ORDER BY o.id ASC
+      WHERE o.id IN (
+        SELECT t.id FROM Enhet e
+        JOIN LATERAL (
+          SELECT i.id AS id FROM Innsynskrav i
+          WHERE i.enhet = e
+          AND i.submittedAt IS NOT NULL
+          AND i.journalpost IS NOT NULL
+          ORDER BY i.submittedAt ASC, i.id ASC
+          LIMIT :#{#pageable.pageSize + 1}
+        ) t
+        WHERE e.id IN :enhetIds
+      )
+      ORDER BY o.submittedAt ASC, o.id ASC
       """)
-  Slice<Innsynskrav> paginateAsc(Enhet enhet, String pivot, Pageable pageable);
+  Slice<Innsynskrav> paginateAsc(List<String> enhetIds, Pageable pageable);
 
   @Query(
       """
       SELECT o FROM Innsynskrav o
-      JOIN o.journalpost j
-      WHERE j.journalenhet = :enhet
-      AND o.id <= COALESCE(:pivot, o.id)
-      ORDER BY o.id DESC
+      WHERE o.id IN (
+        SELECT t.id FROM Enhet e
+        JOIN LATERAL (
+          SELECT i.id AS id FROM Innsynskrav i
+          WHERE i.enhet = e
+          AND i.submittedAt IS NOT NULL
+          AND i.journalpost IS NOT NULL
+          AND (i.submittedAt, i.id) >= (:pivotSubmittedAt, :pivot)
+          ORDER BY i.submittedAt ASC, i.id ASC
+          LIMIT :#{#pageable.pageSize + 1}
+        ) t
+        WHERE e.id IN :enhetIds
+      )
+      ORDER BY o.submittedAt ASC, o.id ASC
       """)
-  Slice<Innsynskrav> paginateDesc(Enhet enhet, String pivot, Pageable pageable);
+  Slice<Innsynskrav> paginateAsc(
+      List<String> enhetIds, Instant pivotSubmittedAt, String pivot, Pageable pageable);
+
+  @Query(
+      """
+      SELECT o FROM Innsynskrav o
+      WHERE o.id IN (
+        SELECT t.id FROM Enhet e
+        JOIN LATERAL (
+          SELECT i.id AS id FROM Innsynskrav i
+          WHERE i.enhet = e
+          AND i.submittedAt IS NOT NULL
+          AND i.journalpost IS NOT NULL
+          ORDER BY i.submittedAt DESC, i.id DESC
+          LIMIT :#{#pageable.pageSize + 1}
+        ) t
+        WHERE e.id IN :enhetIds
+      )
+      ORDER BY o.submittedAt DESC, o.id DESC
+      """)
+  Slice<Innsynskrav> paginateDesc(List<String> enhetIds, Pageable pageable);
+
+  @Query(
+      """
+      SELECT o FROM Innsynskrav o
+      WHERE o.id IN (
+        SELECT t.id FROM Enhet e
+        JOIN LATERAL (
+          SELECT i.id AS id FROM Innsynskrav i
+          WHERE i.enhet = e
+          AND i.submittedAt IS NOT NULL
+          AND i.journalpost IS NOT NULL
+          AND (i.submittedAt, i.id) <= (:pivotSubmittedAt, :pivot)
+          ORDER BY i.submittedAt DESC, i.id DESC
+          LIMIT :#{#pageable.pageSize + 1}
+        ) t
+        WHERE e.id IN :enhetIds
+      )
+      ORDER BY o.submittedAt DESC, o.id DESC
+      """)
+  Slice<Innsynskrav> paginateDesc(
+      List<String> enhetIds, Instant pivotSubmittedAt, String pivot, Pageable pageable);
 
   @Query(
       value =

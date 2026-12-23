@@ -2,6 +2,7 @@ package no.einnsyn.backend.entities.innsynskrav;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.google.gson.reflect.TypeToken;
 import no.einnsyn.backend.EinnsynLegacyElasticTestBase;
@@ -9,6 +10,7 @@ import no.einnsyn.backend.common.responses.models.PaginatedList;
 import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
 import no.einnsyn.backend.entities.arkivdel.models.ArkivdelDTO;
 import no.einnsyn.backend.entities.innsynskrav.models.InnsynskravES;
+import no.einnsyn.backend.entities.innsynskravbestilling.InnsynskravBestillingTestService;
 import no.einnsyn.backend.entities.innsynskravbestilling.models.InnsynskravBestillingDTO;
 import no.einnsyn.backend.entities.journalpost.models.JournalpostDTO;
 import no.einnsyn.backend.entities.saksmappe.models.SaksmappeDTO;
@@ -16,14 +18,18 @@ import org.json.JSONArray;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class InnsynskravESTest extends EinnsynLegacyElasticTestBase {
+
+  @Lazy @Autowired private InnsynskravBestillingTestService innsynskravTestService;
 
   ArkivDTO arkivDTO;
   ArkivdelDTO arkivdelDTO;
@@ -76,9 +82,18 @@ class InnsynskravESTest extends EinnsynLegacyElasticTestBase {
     var innsynskravES = (InnsynskravES) capturedDocuments.get(innsynskravDTO.getId());
     compareInnsynskrav(innsynskravDTO, innsynskravBestillingDTO, innsynskravES);
 
+    // The verified flag outlives the InnsynskravBestilling
+    var secret = innsynskravTestService.getVerificationSecret(innsynskravBestillingDTO.getId());
+    response =
+        patch("/innsynskravBestilling/" + innsynskravBestillingDTO.getId() + "/verify/" + secret);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    deleteAdmin("/innsynskravBestilling/" + innsynskravBestillingDTO.getId());
+    var orphan = innsynskravRepository.findById(innsynskravDTO.getId()).orElseThrow();
+    assertNull(orphan.getInnsynskravBestilling());
+    assertEquals(true, ((InnsynskravES) innsynskravService.toLegacyES(orphan)).getVerified());
+
     // Delete
     delete("/saksmappe/" + saksmappeDTO.getId());
-    deleteAdmin("/innsynskravBestilling/" + innsynskravBestillingDTO.getId());
     deleteInnsynskravFromBestilling(innsynskravBestillingDTO);
   }
 }

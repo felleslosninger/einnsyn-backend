@@ -23,6 +23,7 @@ import no.einnsyn.backend.entities.base.models.Base;
 import no.einnsyn.backend.entities.enhet.models.Enhet;
 import no.einnsyn.backend.entities.innsynskravbestilling.models.InnsynskravBestilling;
 import no.einnsyn.backend.entities.journalpost.models.Journalpost;
+import org.hibernate.Hibernate;
 
 @Getter
 @Setter
@@ -46,6 +47,10 @@ public class Innsynskrav extends Base implements Indexable {
   // Inserts / updates are handled manually, to avoid optimistic locking exceptions
   @Column(insertable = false, updatable = false)
   private Instant sent;
+
+  // Keep the verification time even after the Bestilling is deleted.
+  @Column(name = "submitted_at")
+  private Instant submittedAt;
 
   @ManyToOne
   @JoinColumn(name = "innsynskrav_id", referencedColumnName = "id")
@@ -104,7 +109,8 @@ public class Innsynskrav extends Base implements Indexable {
   protected void preUpdate() {
     super.preUpdate();
 
-    if (journalpost != null) {
+    // A Journalpost hidden from the caller can't be loaded, and the value is already set
+    if (journalpost != null && Hibernate.isInitialized(journalpost)) {
       setLegacyRettetMot(journalpost.getLegacyIri());
     }
 
