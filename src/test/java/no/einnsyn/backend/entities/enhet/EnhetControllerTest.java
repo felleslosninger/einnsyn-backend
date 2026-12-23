@@ -557,9 +557,7 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
             innsynskravBestilling2DTO,
             innsynskravBestilling3DTO,
             innsynskravBestilling4DTO)) {
-      var secret = innsynskravTestService.getVerificationSecret(bestilling.getId());
-      response = patch("/innsynskravBestilling/" + bestilling.getId() + "/verify/" + secret, null);
-      assertEquals(HttpStatus.OK, response.getStatusCode());
+      verifyInnsynskravBestilling(bestilling);
     }
     response = get("/innsynskrav/" + innsynskrav1.getId());
     assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -690,12 +688,7 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
     var innsynskravBestillingDTO =
         gson.fromJson(response.getBody(), InnsynskravBestillingDTO.class);
     try {
-      var secret = innsynskravTestService.getVerificationSecret(innsynskravBestillingDTO.getId());
-      response =
-          patch(
-              "/innsynskravBestilling/" + innsynskravBestillingDTO.getId() + "/verify/" + secret,
-              null);
-      assertEquals(HttpStatus.OK, response.getStatusCode());
+      verifyInnsynskravBestilling(innsynskravBestillingDTO);
 
       var ascIds =
           innsynskravBestillingDTO.getInnsynskrav().stream()
@@ -786,8 +779,7 @@ class EnhetControllerTest extends EinnsynControllerTestBase {
 
   private void verifyInnsynskravBestilling(InnsynskravBestillingDTO bestilling) throws Exception {
     var secret = innsynskravTestService.getVerificationSecret(bestilling.getId());
-    var response =
-        patch("/innsynskravBestilling/" + bestilling.getId() + "/verify/" + secret, null);
+    var response = patch("/innsynskravBestilling/" + bestilling.getId() + "/verify/" + secret);
     assertEquals(HttpStatus.OK, response.getStatusCode());
   }
 
