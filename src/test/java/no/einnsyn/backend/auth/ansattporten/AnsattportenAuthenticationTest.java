@@ -4,6 +4,7 @@ import static no.einnsyn.backend.auth.ansattporten.AnsattportenTestKeys.TEST_KEY
 import static no.einnsyn.backend.auth.ansattporten.AnsattportenTestKeys.TEST_KEY_PAIR;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -408,6 +409,32 @@ class AnsattportenAuthenticationTest extends EinnsynControllerTestBase {
 
     assertEquals(HttpStatus.OK, delete("/arkiv/" + arkivDTO.getId(), jwt).getStatusCode());
     assertEquals(HttpStatus.OK, delete("/enhet/" + enhetId, jwt).getStatusCode());
+  }
+
+  @Test
+  void selfRegistrationUnderAndreVirksomheter() throws Exception {
+    // The top node sits beside Stat, Fylke and Kommune, and is public
+    var topNode = enhetRepository.findByExternalId("andre-virksomheter");
+    assertNotNull(topNode);
+    assertEquals(rootEnhetId, topNode.getParent().getId());
+    assertEquals(EnhetDTO.EnhetstypeEnum.DUMMYENHET, topNode.getEnhetstype());
+    assertTrue(
+        listEnhetIds(getAnon("/enhet/" + rootEnhetId + "/underenhet?limit=100"))
+            .contains(topNode.getId()));
+
+    // An intermunicipal company can register itself below it
+    var orgnummer = "723456797";
+    var jwt = generateMockAltinn3Jwt(orgnummer);
+    var enhetJSON = getEnhetJSON();
+    enhetJSON.put("orgnummer", orgnummer);
+    enhetJSON.put("parent", topNode.getId());
+    var response = post("/enhet", enhetJSON, jwt);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var enhetDTO = gson.fromJson(response.getBody(), EnhetDTO.class);
+    assertEquals(topNode.getId(), enhetDTO.getParent().getId());
+    assertEquals(false, enhetDTO.getVerified());
+
+    assertEquals(HttpStatus.OK, deleteAdmin("/enhet/" + enhetDTO.getId()).getStatusCode());
   }
 
   @Test

@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -16,6 +17,8 @@ import lombok.Setter;
 import no.einnsyn.backend.common.expandablefield.ExpandableField;
 import no.einnsyn.backend.entities.base.models.BaseDTO;
 import no.einnsyn.backend.entities.enhet.EnhetService;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
+import no.einnsyn.backend.entities.enhetlink.models.EnhetLinkDTO;
 import no.einnsyn.backend.validation.expandableobject.ExpandableObject;
 import no.einnsyn.backend.validation.isodatetime.IsoDateTime;
 import no.einnsyn.backend.validation.nossn.NoSSN;
@@ -150,6 +153,20 @@ public class EnhetDTO extends BaseDTO {
       groups = {Insert.class, Update.class})
   @Valid
   protected ExpandableField<EnhetDTO> parent;
+
+  /** Links to units that belong to this unit outside the hierarchy, such as an IKS it owns. */
+  @ExpandableObject(
+      service = EnhetLinkService.class,
+      groups = {Insert.class, Update.class})
+  @Null(groups = {Insert.class, Update.class})
+  protected List<@Valid ExpandableField<EnhetLinkDTO>> linkedChild;
+
+  /** Links to units this unit belongs to outside the hierarchy, such as the owners of an IKS. */
+  @ExpandableObject(
+      service = EnhetLinkService.class,
+      groups = {Insert.class, Update.class})
+  @Null(groups = {Insert.class, Update.class})
+  protected List<@Valid ExpandableField<EnhetLinkDTO>> linkedParent;
 
   public enum EnhetstypeEnum {
     @SerializedName("ADMINISTRATIVENHET")

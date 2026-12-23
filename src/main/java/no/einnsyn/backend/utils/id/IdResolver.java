@@ -18,6 +18,8 @@ import no.einnsyn.backend.entities.dokumentobjekt.DokumentobjektService;
 import no.einnsyn.backend.entities.dokumentobjekt.models.DokumentobjektDTO;
 import no.einnsyn.backend.entities.enhet.EnhetService;
 import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkService;
+import no.einnsyn.backend.entities.enhetlink.models.EnhetLinkDTO;
 import no.einnsyn.backend.entities.identifikator.IdentifikatorService;
 import no.einnsyn.backend.entities.identifikator.models.IdentifikatorDTO;
 import no.einnsyn.backend.entities.innsynskrav.InnsynskravService;
@@ -90,6 +92,7 @@ public class IdResolver {
           Map.entry(DokumentbeskrivelseDTO.class, DokumentbeskrivelseService.class),
           Map.entry(DokumentobjektDTO.class, DokumentobjektService.class),
           Map.entry(EnhetDTO.class, EnhetService.class),
+          Map.entry(EnhetLinkDTO.class, EnhetLinkService.class),
           Map.entry(IdentifikatorDTO.class, IdentifikatorService.class),
           Map.entry(InnsynskravDTO.class, InnsynskravService.class),
           Map.entry(InnsynskravBestillingDTO.class, InnsynskravBestillingService.class),

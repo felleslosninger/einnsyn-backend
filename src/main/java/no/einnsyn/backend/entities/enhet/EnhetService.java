@@ -32,6 +32,9 @@ import no.einnsyn.backend.entities.enhet.models.Enhet;
 import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
 import no.einnsyn.backend.entities.enhet.models.EnhetFilterParameters;
 import no.einnsyn.backend.entities.enhet.models.ListByEnhetParameters;
+import no.einnsyn.backend.entities.enhetlink.EnhetLinkRepository;
+import no.einnsyn.backend.entities.enhetlink.models.EnhetLinkDTO;
+import no.einnsyn.backend.entities.enhetlink.models.ListByEnhetLinkParameters;
 import no.einnsyn.backend.entities.innsynskrav.InnsynskravRepository;
 import no.einnsyn.backend.entities.innsynskrav.models.InnsynskravDTO;
 import no.einnsyn.backend.entities.moetemappe.MoetemappeRepository;
@@ -40,6 +43,7 @@ import no.einnsyn.backend.entities.saksmappe.SaksmappeRepository;
 import no.einnsyn.backend.utils.IRIMatcher;
 import no.einnsyn.backend.utils.id.IdValidator;
 import no.einnsyn.backend.utils.mail.MailSenderService;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
@@ -67,6 +71,7 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   private final MoetemappeRepository moetemappeRepository;
   private final MoetesakRepository moetesakRepository;
   private final ApiKeyRepository apiKeyRepository;
+  private final EnhetLinkRepository enhetLinkRepository;
   private final MailSenderService mailSender;
   // Not final so tests can flip them on the live bean instead of paying for a context per value
   private boolean ansattportenAllowSelfRegistration;
@@ -81,6 +86,7 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
       MoetemappeRepository moetemappeRepository,
       MoetesakRepository moetesakRepository,
       ApiKeyRepository apiKeyRepository,
+      EnhetLinkRepository enhetLinkRepository,
       MailSenderService mailSender,
       @Value("${application.ansattporten.allowSelfRegistration:true}")
           boolean ansattportenAllowSelfRegistration,
@@ -95,6 +101,7 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
     this.moetemappeRepository = moetemappeRepository;
     this.moetesakRepository = moetesakRepository;
     this.apiKeyRepository = apiKeyRepository;
+    this.enhetLinkRepository = enhetLinkRepository;
     this.mailSender = mailSender;
     this.ansattportenAllowSelfRegistration = ansattportenAllowSelfRegistration;
     this.ansattportenAutoVerifySelfRegistration = ansattportenAutoVerifySelfRegistration;
@@ -391,6 +398,21 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
     dto.setHandteresAv(
         maybeExpand(enhet.getHandteresAv(), "handteresAv", expandPaths, currentPath));
 
+    if (enhet.getId() != null) {
+      dto.setLinkedChild(
+          enhetLinkService.maybeExpand(
+              enhetLinkService.findVisibleByParent(enhet),
+              "linkedChild",
+              expandPaths,
+              currentPath));
+      dto.setLinkedParent(
+          enhetLinkService.maybeExpand(
+              enhetLinkService.findVisibleByChild(enhet),
+              "linkedParent",
+              expandPaths,
+              currentPath));
+    }
+
     return dto;
   }
 
@@ -560,6 +582,13 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   @Override
   protected void deleteEntity(Enhet enhet) throws EInnsynException {
 
+    // Delete links to and from this Enhet
+    try (var enhetLinkIdStream = enhetLinkRepository.streamIdByEnhet(enhet)) {
+      for (var enhetLinkId : enhetLinkIdStream.toList()) {
+        enhetLinkService.delete(enhetLinkId);
+      }
+    }
+
     // Delete all underenhets
     var underenhetList = enhet.getUnderenhet();
     if (underenhetList != null) {
@@ -665,6 +694,43 @@ public class EnhetService extends BaseService<Enhet, EnhetDTO>
   public ApiKeyDTO addApiKey(String enhetId, ApiKeyDTO dto) throws EInnsynException {
     dto.setEnhet(new ExpandableField<>(enhetId));
     return apiKeyService.add(dto);
+  }
+
+  public PaginatedList<EnhetLinkDTO> listLinkedChild(String enhetId, ListByEnhetParameters query)
+      throws EInnsynException {
+    requireVisible(enhetId);
+    return enhetLinkService.list(toLinkParameters(enhetId, query, true));
+  }
+
+  public EnhetLinkDTO addLinkedChild(String enhetId, EnhetLinkDTO dto) throws EInnsynException {
+    if (dto.getParent() != null) {
+      throw new BadRequestException("parent is given by the path");
+    }
+    dto.setParent(new ExpandableField<>(enhetId));
+    return enhetLinkService.addOrApprove(dto);
+  }
+
+  public PaginatedList<EnhetLinkDTO> listLinkedParent(String enhetId, ListByEnhetParameters query)
+      throws EInnsynException {
+    requireVisible(enhetId);
+    return enhetLinkService.list(toLinkParameters(enhetId, query, false));
+  }
+
+  public EnhetLinkDTO addLinkedParent(String enhetId, EnhetLinkDTO dto) throws EInnsynException {
+    if (dto.getChild() != null) {
+      throw new BadRequestException("child is given by the path");
+    }
+    dto.setChild(new ExpandableField<>(enhetId));
+    return enhetLinkService.addOrApprove(dto);
+  }
+
+  private static ListByEnhetLinkParameters toLinkParameters(
+      String enhetId, ListByEnhetParameters query, boolean parentSide) {
+    var params = new ListByEnhetLinkParameters();
+    BeanUtils.copyProperties(query, params);
+    params.setEnhetId(enhetId);
+    params.setParentSide(parentSide);
+    return params;
   }
 
   public PaginatedList<ArkivDTO> listArkiv(String enhetId, ListByEnhetParameters query)
