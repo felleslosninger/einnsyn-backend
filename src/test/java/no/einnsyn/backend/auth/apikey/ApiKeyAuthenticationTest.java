@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import no.einnsyn.backend.EinnsynControllerTestBase;
 import no.einnsyn.backend.auth.AuthenticationController;
+import no.einnsyn.backend.authentication.bruker.models.TokenResponse;
 import no.einnsyn.backend.common.authinfo.models.AuthInfo;
 import no.einnsyn.backend.common.exceptions.models.AuthenticationException;
 import no.einnsyn.backend.entities.apikey.models.ApiKeyDTO;
 import no.einnsyn.backend.entities.arkiv.models.ArkivDTO;
 import no.einnsyn.backend.entities.arkivdel.models.ArkivdelDTO;
+import no.einnsyn.backend.entities.bruker.models.BrukerDTO;
 import no.einnsyn.backend.entities.enhet.models.EnhetDTO;
 import no.einnsyn.backend.entities.saksmappe.models.SaksmappeDTO;
 import org.json.JSONObject;
@@ -292,6 +294,63 @@ class ApiKeyAuthenticationTest extends EinnsynControllerTestBase {
     authInfo = gson.fromJson(response.getBody(), AuthInfo.class);
     var error = gson.fromJson(response.getBody(), AuthenticationException.ClientResponse.class);
     assertEquals("authenticationError", error.getType());
+  }
+
+  @Test
+  void testApiKeyWithBearerToken() throws Exception {
+    var brukerJSON = getBrukerJSON();
+    var response = post("/bruker", brukerJSON);
+    assertEquals(HttpStatus.CREATED, response.getStatusCode());
+    var brukerDTO = gson.fromJson(response.getBody(), BrukerDTO.class);
+    var bruker = brukerService.findOrThrow(brukerDTO.getId());
+    response = patch("/bruker/" + brukerDTO.getId() + "/activate/" + bruker.getSecret());
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var loginJSON = new JSONObject();
+    loginJSON.put("username", brukerDTO.getEmail());
+    loginJSON.put("password", brukerJSON.getString("password"));
+    response = post("/auth/token", loginJSON);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    var brukerToken = gson.fromJson(response.getBody(), TokenResponse.class).getToken();
+
+    // The token decides the caller, and the key's own Enhet access is not added
+    var headers = getAuthHeaders(journalenhetKey);
+    headers.setBearerAuth(brukerToken);
+    var authInfo = gson.fromJson(get("/me", headers).getBody(), AuthInfo.class);
+    assertEquals("Bruker", authInfo.getType());
+    assertEquals(brukerDTO.getEmail(), authInfo.getEmail());
+
+    var apiKeysPath = "/enhet/" + journalenhetId + "/apiKey";
+    assertEquals(HttpStatus.OK, get(apiKeysPath, journalenhetKey).getStatusCode());
+    assertEquals(HttpStatus.FORBIDDEN, get(apiKeysPath, headers).getStatusCode());
+
+    // An invalid key is rejected, even with a valid token
+    headers = getAuthHeaders("secret_wrongKey");
+    headers.setBearerAuth(brukerToken);
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/me", headers).getStatusCode());
+
+    // An invalid token is rejected, rather than falling back to the key
+    headers = getAuthHeaders(journalenhetKey);
+    headers.setBearerAuth("invalidToken");
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/me", headers).getStatusCode());
+
+    // ACTING-AS belongs to the key, and is rejected with a token
+    headers = getActingAsHeaders(journalenhetKey, underenhetId);
+    headers.setBearerAuth(brukerToken);
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/me", headers).getStatusCode());
+
+    assertEquals(HttpStatus.OK, deleteAdmin("/bruker/" + brukerDTO.getId()).getStatusCode());
+  }
+
+  @Test
+  void testEmptyBearerToken() throws Exception {
+    var headers = getAuthHeaders(journalenhetKey);
+    headers.setBearerAuth("");
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/me", headers).getStatusCode());
+
+    // A bare scheme must also fail on a public endpoint without an API key.
+    headers = new HttpHeaders();
+    headers.set(HttpHeaders.AUTHORIZATION, "Bearer");
+    assertEquals(HttpStatus.UNAUTHORIZED, get("/enhet", headers).getStatusCode());
   }
 
   private HttpHeaders getActingAsHeaders(String authKey, String actingAsId) {

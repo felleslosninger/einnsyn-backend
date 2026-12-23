@@ -33,17 +33,27 @@ public class SearchParameters extends FilterParameters {
   protected String sortOrder = "desc";
 
   /**
-   * A cursor for use in pagination. This is a list of size two, the value of the sortBy property
-   * and the unique id.
+   * Starts the page immediately after the cursor.
+   *
+   * <p>Use the two cursor values from the `next` link. The first is the result's value for the
+   * field selected by `sortBy`. The second is the result's unique ID.
+   *
+   * <p>You can also pass a single result ID or slug. If it does not identify a result that matches
+   * the search, the API returns `400 Bad Request`.
    */
-  @Size(min = 2, max = 2)
+  @Size(min = 1, max = 2)
   protected List<String> startingAfter;
 
   /**
-   * A cursor for use in pagination. This is a list of size two, the value of the sortBy property
-   * and the unique id.
+   * Ends the page immediately before the cursor.
+   *
+   * <p>Use the two cursor values from the `previous` link. The first is the result's value for the
+   * field selected by `sortBy`. The second is the result's unique ID.
+   *
+   * <p>You can also pass a single result ID or slug. If it does not identify a result that matches
+   * the search, the API returns `400 Bad Request`.
    */
-  @Size(min = 2, max = 2)
+  @Size(min = 1, max = 2)
   protected List<String> endingBefore;
 
   /** The field to sort results by. The default is "score". */

@@ -47,6 +47,10 @@ public class AuthInfoService {
     } else if (principal instanceof EInnsynPrincipalBruker brukerPrincipal) {
       authInfo.setType(AuthInfo.TypeEnum.BRUKER.toString());
       authInfo.setEmail(brukerPrincipal.getName());
+    } else {
+      // An API key that acts as neither an Enhet nor a Bruker is identified by the key itself
+      authInfo.setType(AuthInfo.TypeEnum.APIKEY.toString());
+      authInfo.setId(eInnsynPrincipal.getAuthId());
     }
 
     return authInfo;

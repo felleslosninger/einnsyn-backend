@@ -37,4 +37,6 @@ public class ApiKey extends Base {
   private Bruker bruker;
 
   private Instant expiresAt;
+
+  private String access = ApiKeyDTO.AccessEnum.WRITE.toString();
 }

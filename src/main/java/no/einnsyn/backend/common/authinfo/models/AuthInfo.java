@@ -22,6 +22,10 @@ public class AuthInfo {
   @Null(groups = {Insert.class, Update.class})
   protected String authType;
 
+  /**
+   * What the request is authenticated as. `ApiKey` means an API key that acts as neither an Enhet
+   * nor a Bruker, like a key with `public` access. `id` is then the id of the key.
+   */
   @ValidEnum(enumClass = TypeEnum.class)
   @Null(groups = {Insert.class, Update.class})
   protected String type;
@@ -77,7 +81,9 @@ public class AuthInfo {
     @SerializedName("Bruker")
     BRUKER("Bruker"),
     @SerializedName("Enhet")
-    ENHET("Enhet");
+    ENHET("Enhet"),
+    @SerializedName("ApiKey")
+    APIKEY("ApiKey");
 
     private final String value;
 
