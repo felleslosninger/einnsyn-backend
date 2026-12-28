@@ -21,7 +21,7 @@
     <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
     <nocommons.version>0.17.0</nocommons.version>
     <shedlock.version>7.12.0</shedlock.version>
-    <java-uuid-generator.version>5.2.0</java-uuid-generator.version>
+    <java-uuid-generator.version>5.2.1</java-uuid-generator.version>
     <json.version>20260814</json.version>
     <mustache.version>0.9.14</mustache.version>
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
